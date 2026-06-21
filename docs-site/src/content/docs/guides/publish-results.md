@@ -13,8 +13,8 @@ Every report already captures the provenance you need:
 
 - `suite_id`, `suite_file`, and `suite_hash` (a hash over all scenario files),
 - the `git_commit` of the harness at run time,
-- the run parameters — `scale`, `selectivity` (via the generated data root),
-  `concurrency`, `timeout_seconds`, `score_mode`, `repetitions`,
+- the run parameters — `scale` and `seed` (which fix the corpus), `timeout_seconds`,
+  and the `--select` set,
 - timestamps and `duration_seconds`.
 
 Two reports with the same `suite_hash` and `git_commit` were produced from the
@@ -25,36 +25,39 @@ environment.
 
 When you publish results, include:
 
-1. **The JSON report(s)** — `results/<run_id>.json`. This is the source of truth.
-2. **The Markdown summary** — `results/<run_id>.md`, for human readers.
-3. **The exact commands** you ran (generate / load / execute), including
-   `--scale`, `--selectivity`, and `--score-mode`.
+1. **The per-engine JSON report(s)** — `results/<engine-name>.json`. These are the
+   source of truth.
+2. **The rendered report** — `results/report.html` and `results/report.md`, for
+   human readers.
+3. **The exact commands** you ran (generate / load / execute / report), including
+   `--scale`, `--seed`, and the `--select` set.
 4. **Engine identification** — image tags or versions for each engine
    (e.g. `alphora/cqf-ruler:latest` resolved to a digest), and host resource
    limits if relevant.
 5. **The git commit** of CQF Bench (already in the report, but call it out).
 
 If your organization maintains a separate results archive or dashboard, link to
-it here and describe how it maps to `results/<run_id>.json` in this repo.
+it here and describe how it maps to `results/<engine-name>.json` in this repo.
 
 ## Generating a clean, comparable run
 
 ```bash
-# Pin the data so the run is reproducible.
-python scripts/generate_scenario_data.py \
-  --suite bench/scenarios/tpcqf/suite.yaml \
-  --out data/generated/pub_s1000_sel20 \
-  --scale 1000 --selectivity 0.2
+# Pin the corpus so the run is reproducible.
+python scripts/generate.py \
+  --out corpus/ \
+  --scale 1000 --seed 0
 
-python scripts/load_test_data.py \
-  --engines bench/config/local.engines.yaml \
-  --generated-data-root data/generated/pub_s1000_sel20
+python scripts/load.py \
+  --corpus corpus/ \
+  --engines bench/config/local.engines.yaml
 
-python scripts/execute_tests.py \
+python scripts/execute.py \
+  --corpus corpus/ \
   --engines bench/config/local.engines.yaml \
-  --generated-data-root data/generated/pub_s1000_sel20 \
-  --out results/pub_s1000_sel20 \
-  --runs 5
+  --engine hapi-cqf-ruler-local \
+  --select all
+
+python scripts/report.py results/hapi-cqf-ruler-local.json
 ```
 
 Capture the engine image digests you used, for example:
@@ -66,13 +69,13 @@ docker image inspect alphora/cqf-ruler:latest --format '{{ index .RepoDigests 0 
 ## Note on data and privacy
 
 All CQF Bench fixtures are **synthetic and generated** — no patient data is
-involved. The generated data root is reproducible from `--scale`,
-`--selectivity`, and the suite revision, and is described by `dataset.json`; you
-generally don't need to publish the bytes if you publish those parameters. If you
-do attach data, confirm it contains only generated synthetic resources.
+involved. The corpus is reproducible from `--scale`, `--seed`, and the suite
+revision; you generally don't need to publish the bytes if you publish those
+parameters. If you do attach data, confirm it contains only generated synthetic
+resources.
 
-By default the repository gitignores `results/` and `data/generated/`, so you
-publish results deliberately rather than committing them by accident.
+By default the repository gitignores `results/` and the generated `corpus/`, so
+you publish results deliberately rather than committing them by accident.
 
 ## Publishing alongside the docs
 
@@ -85,8 +88,8 @@ refresh it from CI when you are ready to automate publishing.
 
 To track regressions across harness or engine versions:
 
-- Keep each published run's JSON keyed by `run_id` (which already encodes suite
-  and scale).
+- Keep each published run's per-engine JSON (`results/<engine-name>.json`)
+  alongside the `--scale` / `--seed` it was produced with.
 - Diff `latency_ms` percentiles and `PASS`/`FAIL` status per scenario between
   runs.
 - Only compare runs with matching `suite_hash`; if the hash changed, the suite

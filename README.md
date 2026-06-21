@@ -42,17 +42,21 @@ Use [GETTING_STARTED.md](GETTING_STARTED.md) for a minimal setup and run flow:
 - `CAP###-P` scenarios: capability/performance with preloaded data
 - `CAP###-I` scenarios: capability/performance with inline data
 
-Core files and scripts:
+Core library and scripts (the generate → load → execute → report pipeline):
 
-- `bench/scenarios/tpcqf/suite.yaml`
-- `bench/scenarios/tpcqf/<SCENARIO_ID>/`
-- `bench/config/engines.example.yaml`
-- `scripts/run_benchmark.py`
-- `scripts/generate_scenario_data.py`
-- `scripts/load_test_data.py`
-- `scripts/execute_tests.py`
-- `scripts/manage_engines.py`
+- `cqf_bench/` — shared Python library: corpus generation, scenario catalog,
+  load/execute adapters, reporting, progress bars
+- `scripts/generate.py` — build the shared corpus + scenario catalog
+- `scripts/load.py` — stream the corpus into engine(s) over HTTP (local or remote)
+- `scripts/execute.py` — run scenarios against engine(s) and record results JSON
+- `scripts/report.py` — render results into a branded HTML + Markdown report
+- `bench/config/engines.example.yaml` — engine config template
+- `bench/scenarios/tpcqf/CONF*/` — conformance (CONF) scenarios
 - `scripts/bootstrap_python_env.sh`
+
+> The earlier single-entry `scripts/run_benchmark.py --run-phase …` harness (with
+> a `--selectivity` knob) is superseded by the four scripts above; selectivity is
+> now a property of the shared corpus design, not a generation flag.
 
 ## Local Configuration Policy
 
@@ -87,7 +91,10 @@ For each engine, report tables show three columns per scenario:
 CAP timing is only counted for correctness-valid (`PASS`) responses, so performance
 is never compared across incorrect or unsupported responses.
 
-`scripts/execute_tests.py` defaults to `--runs 5` and passes this to the runner as repeated scenario executions for averaged timing.
+`scripts/execute.py` validates each CAP scenario against the catalog's exact
+per-archetype expected answer (correctness) and records p50/p95/max latency;
+`scripts/report.py` renders a branded HTML + Markdown report from the per-engine
+results JSON (CAP correctness vs CONF conformance buckets, scorecard, latency).
 
 ## Current Scope and Limitations
 

@@ -100,24 +100,34 @@ You should not fork scenarios for HAPI; keep changes in the adapter. Details:
 With Python env active (`scripts/bootstrap_python_env.sh`):
 
 ```bash
-python scripts/run_benchmark.py \
-  --run-phase execute \
+python scripts/generate.py --out corpus/ --scale 100
+
+python scripts/load.py \
+  --corpus corpus/ \
   --engines bench/config/local.engines.yaml \
-  --suite bench/scenarios/tpcqf/suite.yaml \
-  --scale 100 \
-  --filter-engine hapi-cqf-ruler-local
+  --engine hapi-cqf-ruler-local
+
+python scripts/execute.py \
+  --corpus corpus/ \
+  --engines bench/config/local.engines.yaml \
+  --engine hapi-cqf-ruler-local \
+  --select all
+
+python scripts/report.py results/hapi-cqf-ruler-local.json
 ```
 
-For generate → load → execute as separate steps, follow
-[Getting Started](/cqf-bench/getting-started/#4-run-the-three-step-flow) or
+For the generate → load → execute → report flow with explanations, follow
+[Getting Started](/cqf-bench/getting-started/#4-run-the-four-step-flow) or
 [Run Your First Benchmark](/cqf-bench/guides/run-your-first-benchmark/).
 
-Reports: `results/<run_id>.json` and `results/<run_id>.md`.
+Reports: `results/hapi-cqf-ruler-local.json`, plus `results/report.html` and
+`results/report.md` from `report.py`.
 
 ## Compare against other engines
 
-Use the same generated data root and include multiple `--filter-engine` flags.
-See [Compare Engines](/cqf-bench/guides/compare-engines/).
+Use the same corpus, run `execute.py` once per engine with `--engine`, then merge
+the per-engine results files with `report.py`. See
+[Compare Engines](/cqf-bench/guides/compare-engines/).
 
 ## Container environment
 
@@ -167,8 +177,8 @@ implementation observations, not framework rules.
 
 For reproducible comparisons, record:
 
-1. exact suite phases (`generate` / `load` / `execute`) and whether payloads came from `--generated-data-root`,
-2. scale/concurrency/timeout,
+1. the corpus parameters (`--scale`, `--seed`) and the executed `--select` set,
+2. scale and timeout,
 3. image tag and digest,
 4. report JSON artifacts.
 

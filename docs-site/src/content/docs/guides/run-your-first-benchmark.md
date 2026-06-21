@@ -49,93 +49,67 @@ python scripts/validate_scenarios.py --suite bench/scenarios/tpcqf/suite.yaml
 
 You should see `Scenario validation OK: <N> scenarios ...`.
 
-## Step 3 — Generate deterministic data
+## Step 3 — Generate the shared corpus
 
 ```bash
-python scripts/generate_scenario_data.py \
-  --suite bench/scenarios/tpcqf/suite.yaml \
-  --out data/generated/scenario_payloads_s100_sel20 \
-  --scale 100 \
-  --selectivity 0.2
+python scripts/generate.py \
+  --out corpus/ \
+  --scale 100
 ```
 
 What this does:
 
-- Builds FHIR payloads for each data-backed scenario from its `match.fsh` /
-  `variations.fsh` templates and `mutator.yaml`.
-- `--scale 100` generates data for 100 synthetic patients (`p1`…`p100`).
-- `--selectivity 0.2` makes ~20% of generated resources match each scenario's
-  logic.
-- Writes **every** scenario’s preload (`setup`) and inline (`main`) JSON under
-  the output directory, plus `dataset.json` (suite path, scale, selectivity).
+- Builds one shared TPC-H-style corpus that **all** scenarios sample, plus a
+  scenario catalog, under `corpus/`.
+- `--scale 100` generates data for 100 synthetic patients.
+- Selectivity is **baked into the data design** — two axes (resource-level within
+  a patient and population-level across patients, both banded 20/50/80) that each
+  scenario's predicate samples. There is no `--selectivity` knob.
 
-The generator is deterministic: the same `--scale` and `--selectivity` produce
-the same data every time, so result counts are stable.
+The generator is deterministic: the same `--scale` (and `--seed`) produce the
+same corpus every time, so result counts are stable.
 
-## Step 4 — Load data into the engine
+## Step 4 — Load the corpus into the engine
 
 ```bash
-python scripts/load_test_data.py \
+python scripts/load.py \
+  --corpus corpus/ \
   --engines bench/config/local.engines.yaml \
-  --generated-data-root data/generated/scenario_payloads_s100_sel20 \
-  --filter-engine hapi-cqf-ruler-local
+  --engine hapi-cqf-ruler-local
 ```
 
-This preloads the libraries, measures, and valuesets the suite references, then
-loads **all** `-P` setup bundles from that tree into the server. `dataset.json`
-supplies suite path and scale when you omit `--suite` / `--scale`. The console
-prints a setup pass rate per scenario; investigate anything below `1.000` before
-trusting execution results.
+This streams the corpus into the engine over HTTP, preloading the libraries,
+measures, valuesets, and resident data the scenarios reference. By default all
+enabled engines load concurrently; `--engine` limits the load to a single engine.
 
 ## Step 5 — Execute the suite
 
 ```bash
-python scripts/execute_tests.py \
+python scripts/execute.py \
+  --corpus corpus/ \
   --engines bench/config/local.engines.yaml \
-  --generated-data-root data/generated/scenario_payloads_s100_sel20 \
-  --filter-engine hapi-cqf-ruler-local \
-  --out results/tpcqf_s100_sel20_execute \
-  --runs 5
+  --engine hapi-cqf-ruler-local \
+  --select all
 ```
 
-- `-I` scenarios inject their generated `main` payloads at request time.
-- `--runs 5` repeats each scenario five times and averages the timing.
-- No setup is re-run; execution uses the data loaded in Step 4.
-
-## Same flow with `run_benchmark.py`
-
-Equivalent to steps 3–5 above:
-
-```bash
-python scripts/run_benchmark.py --run-phase generate \
-  --suite bench/scenarios/tpcqf/suite.yaml \
-  --scale 100 --selectivity 0.2 \
-  --generated-data-root data/generated/tpcqf_s100_sel20
-
-python scripts/run_benchmark.py --run-phase load \
-  --engines bench/config/local.engines.yaml \
-  --generated-data-root data/generated/tpcqf_s100_sel20 \
-  --filter-engine hapi-cqf-ruler-local
-
-python scripts/run_benchmark.py --run-phase execute \
-  --engines bench/config/local.engines.yaml \
-  --generated-data-root data/generated/tpcqf_s100_sel20 \
-  --filter-engine hapi-cqf-ruler-local \
-  --out results/tpcqf_s100_sel20_execute \
-  --repetitions 5
-```
-
-`--run-phase` is always required on `run_benchmark.py`. Use `generate_scenario_data.py`
-and `execute_tests.py` if you prefer the shorter wrappers.
+- `--select all` runs every scenario; narrow it to `conf`, `cap`, `preload`,
+  `inline`, a family (`CAP02`), or an id (`CAP02-H-P`).
+- Inline scenarios inject their corpus payloads at request time.
+- Execution runs scenarios **sequentially** per engine so latency isn't distorted
+  by contention. It writes `results/<engine-name>.json` (here
+  `results/hapi-cqf-ruler-local.json`).
 
 ## Step 6 — Read the report
 
-The run writes `results/<run_id>.json` and `results/<run_id>.md`. Open the
-Markdown file for the conformance and capability matrices, or summarize the JSON:
+Render the per-engine results JSON into branded HTML + Markdown:
 
 ```bash
-python scripts/summarize_report.py results/<run_id>.json
+python scripts/report.py
 ```
+
+`report.py` with no arguments renders all `results/*.json`; pass specific files
+to limit it. It writes `results/report.html` and `results/report.md`. Open the
+Markdown file for the conformance and capability matrices.
 
 Interpreting results:
 
@@ -152,15 +126,14 @@ See [Results](/cqf-bench/concepts/results/) and
 ## Scaling up
 
 Once a small run is clean, increase `--scale` (e.g. `1000`, `10000`) to observe
-how latency grows. Generate once at the target scale, load once, then execute as
-many times as you like. The helper `scripts/run_scale_matrix.sh` is a convenient
-starting point for sweeping multiple scales.
+how latency grows. Generate the corpus once at the target scale, load it once,
+then execute as many times as you like.
 
 ## Troubleshooting
 
 | Symptom | Likely cause |
 | --- | --- |
-| Setup pass rate `< 1.000` | Engine rejected preload; check the printed HTTP status and body. |
+| Load errors during `load.py` | Engine rejected the corpus; check the printed HTTP status and body. |
 | Capability rows all `unsupported` | Engine lacks the operation or the required capability tag is missing. |
-| `incorrect result` notes | CQL evaluated but returned an unexpected value — check selectivity and validators. |
-| `not executed` in the matrix | Scenario was skipped for that engine (missing capability) or the run was filtered. |
+| `incorrect result` notes | CQL evaluated but returned an unexpected value — check the scenario's predicate band and validators. |
+| `not executed` in the matrix | Scenario was skipped for that engine (missing capability) or filtered out by `--select`. |

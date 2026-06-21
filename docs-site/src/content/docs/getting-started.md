@@ -51,98 +51,85 @@ source .venv/bin/activate
 The only runtime dependency is PyYAML; the bootstrap script creates a virtual
 environment and installs it.
 
-## 4. Run the three-step flow
+## 4. Run the four-step flow
 
-CQF Bench separates **generate → load → execute** so you can preload data once
-and execute the suite many times without regenerating or reloading.
+CQF Bench separates **generate → load → execute → report** so you build one
+shared corpus once, load it once, and execute the suite many times without
+regenerating or reloading.
 
-### 4.1 Generate data (scale 100, selectivity 20%)
+### 4.1 Generate the shared corpus (scale 100)
 
 ```bash
-python scripts/generate_scenario_data.py \
-  --suite bench/scenarios/tpcqf/suite.yaml \
-  --out data/generated/scenario_payloads_s100_sel20 \
-  --scale 100 \
-  --selectivity 0.2
+python scripts/generate.py \
+  --out corpus/ \
+  --scale 100
 ```
 
-- `--suite` points at the folder-based benchmark definition (`suite.yaml` plus
-  scenario folders); it drives mutators, FSH templates, and payload shapes.
-- `--scale` is the number of synthetic patients.
-- `--selectivity` is the fraction of generated data that should match the
-  scenario logic (default `0.2`).
-- The output directory receives **all** `setup` and `main` JSON for every
-  scenario, plus `dataset.json` (suite path, scale, selectivity). See
-  `bench/DATA_LAYOUT.md` in the repository for the full tree layout.
+- `--out` is the corpus directory that all later steps read.
+- `--scale` is the number of synthetic patients — the only size axis.
+- The corpus is **one shared dataset** (TPC-H style) used by every scenario, not
+  per-scenario data. Selectivity is baked into the data design — two axes
+  (resource-level within a patient and population-level across patients, banded
+  20/50/80) that each scenario's predicate samples — so there is no selectivity
+  knob to set here.
 
-### 4.2 Load setup data into the engine
+Optional flags: `--density 100` (conditions per patient), `--population-mix
+20,50,80`, `--variation` / `--no-variation`, `--seed 0`, `--format
+ndjson-zst|ndjson-gz|ndjson`, `--shard-size 50000`.
+
+### 4.2 Load the corpus into the engine
 
 ```bash
-python scripts/load_test_data.py \
+python scripts/load.py \
+  --corpus corpus/ \
   --engines bench/config/local.engines.yaml \
-  --generated-data-root data/generated/scenario_payloads_s100_sel20 \
-  --filter-engine hapi-cqf-ruler-local
+  --engine hapi-cqf-ruler-local
 ```
 
-This preloads required libraries, measures, and valuesets, then loads **all**
-generated setup bundles from that tree. `dataset.json` supplies `suite_file`
-and `scale` when you omit `--suite` / `--scale`.
+This streams the corpus into the engine over HTTP. By default `load.py` loads
+all enabled engines concurrently; use `--engine NAME` (repeatable) to target
+specific engines, `--sequential` to load one at a time, and `--timeout SECONDS`
+to adjust the per-request timeout.
 
 ### 4.3 Execute the suite
 
 ```bash
-python scripts/execute_tests.py \
+python scripts/execute.py \
+  --corpus corpus/ \
   --engines bench/config/local.engines.yaml \
-  --generated-data-root data/generated/scenario_payloads_s100_sel20 \
-  --filter-engine hapi-cqf-ruler-local \
-  --out results/tpcqf_s100_sel20_execute
+  --engine hapi-cqf-ruler-local \
+  --select all
 ```
 
-Inline (`CAP###-I`) scenarios inject their generated `main` payloads from
-`--generated-data-root` at request time. `execute_tests.py` defaults to
-`--runs 5`, repeating each scenario for averaged timing.
+`execute.py` runs scenarios against engines **sequentially** — one engine
+finishes before the next so latency measurements never contend. Pick what runs
+with `--select` (comma-separated): `all`, `conf`, `cap`, `preload`, `inline`, a
+family such as `CAP02`, or a single scenario id such as `CAP02-H-P`. Other
+options: `--engine NAME` (repeatable), `--max-patients N`, `--suite
+bench/scenarios/tpcqf`, `--timeout SECONDS`, and `--out results`.
 
-## Alternative: `run_benchmark.py` for every phase
+It writes one results JSON per engine: `results/<engine-name>.json`.
 
-The same three phases map directly to **`--run-phase`** (required on
-`run_benchmark.py`):
+### 4.4 Render the report
 
 ```bash
-python scripts/run_benchmark.py --run-phase generate \
-  --suite bench/scenarios/tpcqf/suite.yaml \
-  --scale 100 \
-  --selectivity 0.2 \
-  --generated-data-root data/generated/smoke_s100_sel20
-
-python scripts/run_benchmark.py --run-phase load \
-  --engines bench/config/local.engines.yaml \
-  --generated-data-root data/generated/smoke_s100_sel20 \
-  --filter-engine hapi-cqf-ruler-local
-
-python scripts/run_benchmark.py --run-phase execute \
-  --engines bench/config/local.engines.yaml \
-  --generated-data-root data/generated/smoke_s100_sel20 \
-  --filter-engine hapi-cqf-ruler-local \
-  --out results/smoke_s100_sel20
+python scripts/report.py
 ```
 
-`generate` ignores `--engines`. `load` / `execute` read `dataset.json` when
-`--suite` / `--scale` are omitted.
-
-## Read the report
-
-Each run writes two files:
-
-- `results/<run_id>.json` — the full machine-readable report.
-- `results/<run_id>.md` — a Markdown summary with conformance and capability
-  matrices.
-
-`<run_id>` is `<suite_id>_<scale>_<random_suffix>`. For a quick terminal summary
-of a JSON report:
+With no arguments, `report.py` renders every `results/*.json` into a branded,
+self-contained `results/report.html` plus `results/report.md`. Pass specific
+files to combine them in one report:
 
 ```bash
-python scripts/summarize_report.py results/<run_id>.json
+python scripts/report.py \
+  results/mercury-local.json \
+  results/hapi-cqf-ruler-local.json
 ```
+
+Options: `--dir results` (where to look when no files are given) and `--out
+results/report` (output path stem).
+
+All three of generate, load, and execute show a progress bar as they run.
 
 See [Output Format](/cqf-bench/reference/output-format/) for the full schema.
 

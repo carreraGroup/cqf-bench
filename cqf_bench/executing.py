@@ -13,7 +13,6 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
@@ -125,12 +124,6 @@ def extract_value(params: dict, expression: str):
 
 
 # ---- engine adapter ---------------------------------------------------------
-@dataclass
-class ExecResult:
-    engine: str
-    scenarios: list = field(default_factory=list)
-
-
 class EngineExecutor:
     def __init__(self, cfg: EngineConfig, manifest: dict, corpus_dir: Path,
                  timeout: float = 60.0, max_patients: int | None = None):

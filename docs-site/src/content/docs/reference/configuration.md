@@ -5,6 +5,26 @@ description: Schemas for engines config, suites, scenarios, data, validators, an
 
 CQF Bench is configured entirely with YAML. This page documents each file type.
 
+:::caution[Legacy authoring model]
+Most of this page (the `scenario.yaml` / `data.yaml` / `expected.yaml` /
+`mutator.yaml` / FSH-fixture schemas, and the `--selectivity` knob) describes the
+**legacy `run_benchmark.py` authoring model**, which still ships in-tree for CI
+but is **superseded** by the shared-corpus pipeline. In the current pipeline:
+
+- **Capability (`CAP###`) scenarios** are authored in code in
+  [`cqf_bench/catalog.py`](https://github.com/carreraGroup/cqf-bench/blob/master/cqf_bench/catalog.py)
+  — each pairs CQL with an exact per-archetype expected answer; there is no
+  per-scenario data file, mutator, or selectivity setting.
+- **Conformance (`CONF###`) scenarios** remain folder-based (`scenario.yaml`
+  with `method` / `path` / `expected_http`).
+- **Selectivity** is a property of the corpus design (two axes, banded 20/50/80),
+  not a config knob.
+
+The **Engines config** section below is still current. See
+[Contributing → Adding a scenario](/cqf-bench/contributing/#adding-a-scenario)
+and [CLI Reference](/cqf-bench/reference/cli/) for the current workflow.
+:::
+
 ## Engines config
 
 The engines config (template: `bench/config/engines.example.yaml`; local:
@@ -12,7 +32,7 @@ The engines config (template: `bench/config/engines.example.yaml`; local:
 
 ```yaml
 engines:
-  - name: hapi-cqf-ruler-local      # unique engine name (used in --filter-engine and reports)
+  - name: hapi-cqf-ruler-local      # unique engine name (used in --engine and reports)
     adapter: hapi-cqf-ruler         # adapter class: hapi-cqf-ruler | mercury-cqf | generic-cqf (see Engine Adapters)
     base_url: http://localhost:8081 # scheme + host + port
     cqf_base_path: /fhir            # base path for CQF operations
@@ -42,7 +62,7 @@ engines:
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `name` | string | Unique; referenced by `--filter-engine` and shown in reports. |
+| `name` | string | Unique; referenced by `--engine` and shown in reports. |
 | `adapter` | string | Adapter class name; falls back to `generic-cqf` if unknown. |
 | `base_url` | string | Scheme, host, and port (no trailing path). |
 | `cqf_base_path` | string | Path prefix for CQF operations. |

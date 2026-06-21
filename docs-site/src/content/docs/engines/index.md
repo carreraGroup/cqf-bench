@@ -16,8 +16,8 @@ optionally backed by a **product-specific guide** below.
    that server's HTTP shape.
 3. Scenarios declare **required capabilities**; engines missing a capability skip
    those scenarios (they are not failed).
-4. You run the suite with `--filter-engine` or against all enabled engines. See
-   [Compare Engines](/cqf-bench/guides/compare-engines/).
+4. You load the corpus into the engines, then execute the suite against each
+   engine with `--engine`. See [Compare Engines](/cqf-bench/guides/compare-engines/).
 
 For the full adapter model, see [Engine Adapters](/cqf-bench/concepts/engine-adapters/).
 
@@ -52,13 +52,21 @@ python scripts/manage_engines.py bootstrap \
   --engines bench/config/local.engines.yaml \
   --engine hapi-cqf-ruler-local
 
-# Run against one engine (after generate + load, or with data already resident)
-python scripts/run_benchmark.py \
-  --run-phase execute \
+# Generate the shared corpus, load it, then execute against one engine
+python scripts/generate.py --out corpus/ --scale 100
+
+python scripts/load.py \
+  --corpus corpus/ \
   --engines bench/config/local.engines.yaml \
-  --suite bench/scenarios/tpcqf/suite.yaml \
-  --scale 100 \
-  --filter-engine hapi-cqf-ruler-local
+  --engine hapi-cqf-ruler-local
+
+python scripts/execute.py \
+  --corpus corpus/ \
+  --engines bench/config/local.engines.yaml \
+  --engine hapi-cqf-ruler-local \
+  --select all
+
+python scripts/report.py results/hapi-cqf-ruler-local.json
 ```
 
 Field-level schema: [Configuration Reference](/cqf-bench/reference/configuration/).

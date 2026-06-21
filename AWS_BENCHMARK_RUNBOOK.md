@@ -159,27 +159,27 @@ Run:
 
 ```bash
 for SCALE in 20 100 500 1000 10000 100000; do
-  GENROOT="data/generated/runbook_mercury_s${SCALE}_sel20"
+  CORPUS="corpus/runbook_mercury_s${SCALE}"
   OUTDIR="results/mercury_${SCALE}_$(date -u +%H%M%S)"
   mkdir -p "$OUTDIR"
 
-  python scripts/run_benchmark.py \
-    --run-phase generate \
-    --scale "$SCALE" \
-    --selectivity 0.2 \
-    --generated-data-root "$GENROOT"
+  python scripts/generate.py \
+    --out "$CORPUS" \
+    --scale "$SCALE"
 
-  python scripts/load_test_data.py \
+  python scripts/load.py \
+    --corpus "$CORPUS" \
     --engines bench/config/local.engines.yaml \
-    --generated-data-root "$GENROOT" \
-    --filter-engine mercury-local
+    --engine mercury-local
 
-  python scripts/run_benchmark.py \
-    --run-phase execute \
+  python scripts/execute.py \
+    --corpus "$CORPUS" \
     --engines bench/config/local.engines.yaml \
-    --generated-data-root "$GENROOT" \
-    --filter-engine mercury-local \
-    --out "$OUTDIR" || true
+    --engine mercury-local \
+    --out "$OUTDIR" \
+    --select all || true
+
+  python scripts/report.py --dir "$OUTDIR" --out "$OUTDIR/report"
 
   tar -czf "/tmp/mercury_s${SCALE}.tar.gz" -C "$(dirname "$OUTDIR")" "$(basename "$OUTDIR")"
   aws s3 cp "/tmp/mercury_s${SCALE}.tar.gz" "$PREFIX/mercury_s${SCALE}.tar.gz"
@@ -249,27 +249,27 @@ Run:
 
 ```bash
 for SCALE in 20 100 500; do
-  GENROOT="data/generated/runbook_ruler_s${SCALE}_sel20"
+  CORPUS="corpus/runbook_ruler_s${SCALE}"
   OUTDIR="results/ruler_${SCALE}_$(date -u +%H%M%S)"
   mkdir -p "$OUTDIR"
 
-  python scripts/run_benchmark.py \
-    --run-phase generate \
-    --scale "$SCALE" \
-    --selectivity 0.2 \
-    --generated-data-root "$GENROOT"
+  python scripts/generate.py \
+    --out "$CORPUS" \
+    --scale "$SCALE"
 
-  python scripts/load_test_data.py \
+  python scripts/load.py \
+    --corpus "$CORPUS" \
     --engines bench/config/local.engines.yaml \
-    --generated-data-root "$GENROOT" \
-    --filter-engine hapi-cqf-ruler-local
+    --engine hapi-cqf-ruler-local
 
-  python scripts/run_benchmark.py \
-    --run-phase execute \
+  python scripts/execute.py \
+    --corpus "$CORPUS" \
     --engines bench/config/local.engines.yaml \
-    --generated-data-root "$GENROOT" \
-    --filter-engine hapi-cqf-ruler-local \
-    --out "$OUTDIR" || true
+    --engine hapi-cqf-ruler-local \
+    --out "$OUTDIR" \
+    --select all || true
+
+  python scripts/report.py --dir "$OUTDIR" --out "$OUTDIR/report"
 
   tar -czf "/tmp/ruler_s${SCALE}.tar.gz" -C "$(dirname "$OUTDIR")" "$(basename "$OUTDIR")"
   aws s3 cp "/tmp/ruler_s${SCALE}.tar.gz" "$PREFIX/ruler_s${SCALE}.tar.gz"

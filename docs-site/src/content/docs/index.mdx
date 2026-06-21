@@ -90,15 +90,16 @@ Image: `alphora/cqf-ruler:latest` on port **8081**.
 scripts/bootstrap_python_env.sh --recreate
 source .venv/bin/activate
 
-python scripts/run_benchmark.py \
-  --run-phase execute \
-  --engines bench/config/local.engines.yaml \
-  --suite bench/scenarios/tpcqf/suite.yaml \
-  --scale 100 \
-  --filter-engine hapi-cqf-ruler-local
+python scripts/generate.py --out corpus/ --scale 100
+python scripts/load.py --corpus corpus/ \
+  --engines bench/config/local.engines.yaml --engine hapi-cqf-ruler-local
+python scripts/execute.py --corpus corpus/ \
+  --engines bench/config/local.engines.yaml --engine hapi-cqf-ruler-local \
+  --select all
+python scripts/report.py
 ```
 
-Reports: `results/<run_id>.json` and `results/<run_id>.md`.
+Reports: `results/<engine-name>.json`, then `results/report.html` and `results/report.md`.
 
 </TabItem>
 

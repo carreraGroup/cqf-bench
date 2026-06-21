@@ -13,112 +13,94 @@ Defaults below reflect the scripts as written. Where a default points at
 `bench/config/local.engines.yaml` explicitly.
 :::
 
-## `run_benchmark.py`
+The benchmark runs as four standalone scripts in sequence: **`generate.py` →
+`load.py` → `execute.py` → `report.py`**. One shared corpus feeds every scenario.
 
-Generate payload files (`--run-phase generate`), preload data (`load`), or run
-HTTP benchmarks and write reports (`execute`). **`--run-phase` is required.**
-The `generate` phase does not read `--engines`.
+## `generate.py`
+
+Build the shared corpus (TPC-H style) and the scenario catalog. There is **no
+`--selectivity`**: selectivity is baked into the data design — two axes
+(resource-level within a patient and population-level across patients, both
+banded 20/50/80) — and sampled by each scenario's predicate.
 
 ```bash
-# Generate (writes corpus/ + dataset.json under data/generated/…; fixed built-in suite)
-python scripts/run_benchmark.py --run-phase generate \
-  --scale 100 \
-  --selectivity 0.2 \
-  --generated-data-root data/generated/payloads_s100_sel20
-
-# Execute (after load_test_data.py or --run-phase load)
-python scripts/run_benchmark.py --run-phase execute \
-  --engines bench/config/local.engines.yaml \
-  --generated-data-root data/generated/payloads_s100_sel20
-
-# Execute a subset of scenarios (repeat --scenario for each id)
-python scripts/run_benchmark.py --run-phase execute \
-  --engines bench/config/local.engines.yaml \
-  --generated-data-root data/generated/payloads_s100_sel20 \
-  --scenario CAP001-P --scenario CONF001
+python scripts/generate.py --out corpus/ --scale 1000
 ```
 
 | Flag | Default | Description |
 | --- | --- | --- |
-| `--run-phase {generate,load,execute}` | **required** | `generate` = write payloads + `dataset.json`; `load` = preload one tree; `execute` = HTTP benchmark + report (no per-scenario setup when using unified `corpus/setup/` trees). |
-| `--engines PATH` | `bench/config/engines.example.yaml` | Engines config (ignored for `generate`). |
-| `--suite PATH` | _(see below)_ | Optional override for **load** / **execute** only. **Generate** always uses the built-in suite; `--suite` is ignored with a stderr note. When omitted for load/execute, use `suite_file` from `dataset.json` (legacy trees) or `bench/scenarios/tpcqf/suite.yaml`. |
-| `--scale INT` | _(see below)_ | Synthetic patient count. **Required** for **generate**. For **load** / **execute**, read from `dataset.json` when omitted (must exist if `--scale` not passed). |
-| `--out PATH` | `results` | Output directory for JSON + Markdown report (`execute` only). |
-| `--concurrency INT` | suite default (16) | Concurrent requests per scenario. |
-| `--timeout INT` | suite default (30) | Per-request timeout in seconds. |
-| `--selectivity FLOAT` | `0.2` | Target fraction of matching rows (0.0–1.0); stored in `dataset.json` for **generate**. |
-| `--filter-engine NAME` | _(all)_ | Run only the named engine(s). Repeatable. |
-| `--score-mode {compat,strict-2xx}` | `compat` | `compat` uses scenario `expected_http`; `strict-2xx` requires 2xx for setup and main. |
-| `--generated-data-root PATH` | _(none)_ | **`generate`:** required output root. **`load`:** required input. **`execute`:** optional inline overrides; when set, `dataset.json` can supply scale (and legacy `suite_file`). |
-| `--repetitions INT` | `1` | Repeated execution runs to average timing over (`execute`). |
-| `--scenario SCENARIO_ID` | _(all)_ | **Execute only:** run only these scenario id(s); flag is repeatable. Ignored for `load` (stderr note). |
+| `--out PATH` | **required** | Output corpus directory (read by load/execute). |
+| `--scale INT` | **required** | Patient count — the only size axis. |
+| `--density INT` | `100` | Conditions per patient. |
+| `--population-mix A,B,C` | `20,50,80` | Population-level selectivity bands. |
+| `--variation` / `--no-variation` | `--variation` | Toggle deterministic variation. |
+| `--seed INT` | `0` | Variation seed for a reproducible corpus. |
+| `--format {ndjson-zst,ndjson-gz,ndjson}` | `ndjson-zst` | Materialized output format (falls back to gz if zstd is missing). |
+| `--shard-size INT` | `50000` | Patients per data shard. |
 
-## `generate_scenario_data.py`
+## `load.py`
 
-Thin wrapper around **`run_benchmark.py --run-phase generate`** (`--out` is the output root).
+Stream the corpus into engine(s) over HTTP. Engines are addressed by their
+`base_url` (local or remote); there is no Docker logic in this script. All
+**enabled** engines load concurrently by default.
 
 ```bash
-python scripts/generate_scenario_data.py \
-  --out data/generated/payloads_s100_sel20 \
-  --scale 100 --selectivity 0.2
+python scripts/load.py --corpus corpus/ --engines bench/config/local.engines.yaml
 ```
 
 | Flag | Default | Description |
 | --- | --- | --- |
-| `--suite PATH` | _(ignored)_ | Deprecated; generation always uses the built-in benchmark suite. |
-| `--out PATH` | **required** | Output directory for generated payloads. |
-| `--scale INT` | **required** | Number of synthetic patients. |
-| `--selectivity FLOAT` | `0.2` | Target match fraction. |
-
-## `load_test_data.py`
-
-Preload libraries/measures/valuesets and load **all** setup bundles from one generated tree.
-
-```bash
-python scripts/load_test_data.py \
-  --engines bench/config/local.engines.yaml \
-  --generated-data-root data/generated/payloads_s100_sel20 \
-  --filter-engine hapi-cqf-ruler-local
-```
-
-| Flag | Default | Description |
-| --- | --- | --- |
+| `--corpus PATH` | **required** | Corpus directory produced by `generate.py`. |
 | `--engines PATH` | `bench/config/local.engines.yaml` | Engines config file. |
-| `--suite PATH` | _(from dataset.json)_ | Optional; defaults from `dataset.json` in `--generated-data-root`. |
-| `--scale INT` | _(from dataset.json)_ | Optional; defaults from `dataset.json`. |
-| `--generated-data-root PATH` | **required** | Root of pre-generated payloads (includes `dataset.json`). |
-| `--timeout INT` | suite default | Per-request timeout in seconds. |
-| `--selectivity FLOAT` | `0.2` | Target match fraction. |
-| `--filter-engine NAME` | _(all)_ | Load only for the named engine(s). Repeatable. |
-| `--score-mode {compat,strict-2xx}` | `compat` | Scoring mode for setup calls. |
+| `--engine NAME` | _(all enabled)_ | Load only the named engine(s). Repeatable. |
+| `--sequential` | _(off)_ | Load engines one at a time instead of concurrently. |
+| `--timeout SECONDS` | `300` | Per-request timeout in seconds. |
 
-## `execute_tests.py`
+## `execute.py`
 
-Execute the suite against engines without re-running setup.
+Run scenarios against engine(s) and record results. Engines run **sequentially**
+— one finishes before the next — because execute measures latency and engines
+must not contend. Writes one results JSON per engine: `results/<engine-name>.json`.
 
 ```bash
-python scripts/execute_tests.py \
+python scripts/execute.py \
+  --corpus corpus/ \
   --engines bench/config/local.engines.yaml \
-  --generated-data-root data/generated/payloads_s100_sel20 \
-  --filter-engine hapi-cqf-ruler-local \
-  --out results/tpcqf_s100_sel20_execute
+  --select all
 ```
 
 | Flag | Default | Description |
 | --- | --- | --- |
+| `--corpus PATH` | **required** | Corpus directory from `generate.py`. |
 | `--engines PATH` | `bench/config/local.engines.yaml` | Engines config file. |
-| `--suite PATH` | _(from dataset.json)_ | Optional when `--generated-data-root` contains `dataset.json`. |
-| `--scale INT` | _(from dataset.json)_ | Optional when `dataset.json` is present. |
-| `--out PATH` | `results` | Output directory for the report. |
-| `--generated-data-root PATH` | _(none)_ | Root of pre-generated payloads (`main` + optional `dataset.json`). |
-| `--runs INT` | `5` | Repeated scenario runs, averaged in timing. |
-| `--concurrency INT` | suite default | Concurrent requests per scenario. |
-| `--timeout INT` | suite default | Per-request timeout in seconds. |
-| `--selectivity FLOAT` | `0.2` | Target match fraction. |
-| `--filter-engine NAME` | _(all)_ | Run only the named engine(s). Repeatable. |
-| `--score-mode {compat,strict-2xx}` | `compat` | Scoring mode. |
-| `--scenario SCENARIO_ID` | _(all)_ | Passed through to `run_benchmark.py`; repeatable. |
+| `--engine NAME` | _(all enabled)_ | Run only the named engine(s). Repeatable. For parallel runs across machines, run separate `--engine` invocations and merge with `report.py`. |
+| `--select LIST` | `all` | Comma-separated selection: `all`, `conf`, `cap`, `preload`, `inline`, a family (e.g. `CAP02`), or a scenario id (e.g. `CAP02-H-P`). |
+| `--max-patients INT` | _(all)_ | Cap the number of patients exercised. |
+| `--suite PATH` | `bench/scenarios/tpcqf` | Scenario suite directory. |
+| `--timeout SECONDS` | `60` | Per-request timeout in seconds. |
+| `--out PATH` | `results` | Output directory for per-engine results JSON. |
+
+## `report.py`
+
+Render results JSON into a branded HTML + Markdown report. With no arguments it
+renders every `results/*.json`; pass specific files to combine them into one
+report. Writes `results/report.html` (self-contained) and `results/report.md`.
+
+```bash
+# Render all results/*.json
+python scripts/report.py
+
+# Render and combine specific engine results
+python scripts/report.py \
+  results/mercury-local.json \
+  results/hapi-cqf-ruler-local.json
+```
+
+| Flag | Default | Description |
+| --- | --- | --- |
+| `results...` | _(all under `--dir`)_ | Results JSON files to render. |
+| `--dir PATH` | `results` | Directory of results JSON when no files are given. |
+| `--out PATH` | `results/report` | Output path stem; writes `.html` and `.md`. |
 
 ## `manage_engines.py`
 
@@ -164,33 +146,6 @@ python scripts/validate_scenarios.py --suite bench/scenarios/tpcqf/suite.yaml
 Exit codes: `0` = OK, `1` = validation errors, `2` = suite missing/invalid. Also
 flags scenario folders that exist on disk but aren't listed in `scenario_ids`.
 
-## `summarize_report.py`
-
-Print a terminal summary of a JSON report.
-
-```bash
-python scripts/summarize_report.py results/<run_id>.json
-```
-
-| Argument | Description |
-| --- | --- |
-| `report` | Path to a `results/<run_id>.json` file. |
-
-## `generate_synthetic_data.py`
-
-Generate synthetic benchmark data (lower-level than `generate_scenario_data.py`).
-
-```bash
-python scripts/generate_synthetic_data.py --scale 1000 --out data/synthetic_s1000
-```
-
-| Flag | Default | Description |
-| --- | --- | --- |
-| `--patients INT` | _(none)_ | Number of patients (one of `--patients` or `--scale` is required). |
-| `--scale INT` | _(none)_ | Alias for `--patients` (benchmark-aligned scale). |
-| `--selectivity FLOAT` | `0.2` | Fraction of observations marked as matching (0.0–1.0). |
-| `--out PATH` | **required** | Output directory (`patients.ndjson`, `observations.ndjson`). |
-
 ## `bootstrap_python_env.sh`
 
 Create the Python virtual environment and install dependencies.
@@ -203,23 +158,3 @@ source .venv/bin/activate
 | Flag | Description |
 | --- | --- |
 | `--recreate` | Recreate `.venv` from scratch. |
-
-## `run_scale_matrix.sh`
-
-For each scale, runs **generate → load → execute** (`--score-mode strict-2xx` on
-the execute step) so every scale uses a matching generated payload tree under
-`data/generated/scale_matrix_s<scale>_sel20`.
-
-```bash
-# Default scales: 100, 10000, 1000000
-scripts/run_scale_matrix.sh
-
-# Custom scales (positional arguments)
-scripts/run_scale_matrix.sh 100 1000 10000
-```
-
-Environment variables (optional):
-
-| Variable | Default | Description |
-| --- | --- | --- |
-| `ENGINES_FILE` | `bench/config/engines.example.yaml` | Engines config passed to `run_benchmark.py`. |

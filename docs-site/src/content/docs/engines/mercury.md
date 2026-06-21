@@ -77,15 +77,24 @@ the adapter.
 ## Run the benchmark
 
 ```bash
-python scripts/run_benchmark.py \
-  --run-phase execute \
+python scripts/generate.py --out corpus/ --scale 100
+
+python scripts/load.py \
+  --corpus corpus/ \
   --engines bench/config/local.engines.yaml \
-  --suite bench/scenarios/tpcqf/suite.yaml \
-  --scale 100 \
-  --filter-engine mercury-local
+  --engine mercury-local
+
+python scripts/execute.py \
+  --corpus corpus/ \
+  --engines bench/config/local.engines.yaml \
+  --engine mercury-local \
+  --select all
+
+python scripts/report.py results/mercury-local.json
 ```
 
-Reports are written as JSON and Markdown run artifacts.
+`execute.py` writes `results/mercury-local.json`; `report.py` renders the HTML +
+Markdown artifacts.
 
 ## Observed behavior (May 28, 2026)
 
@@ -100,8 +109,8 @@ These notes are engine-specific observations from local benchmark runs.
 
 For reproducible comparisons, record:
 
-1. exact phases (`generate` / `load` / `execute`) and whether payloads came from `--generated-data-root`,
-2. scale/concurrency/timeout,
+1. the corpus parameters (`--scale`, `--seed`) and the executed `--select` set,
+2. scale and timeout,
 3. image tag and digest (or local build commit),
 4. report JSON artifacts.
 

@@ -13,14 +13,14 @@ This page describes the model CQF Bench is built on. The detail pages —
 
 ## The big picture
 
-A benchmark run takes a **suite** of **scenarios**, generates deterministic data,
-runs each scenario against one or more **engines** through **adapters**, scores
-the outcome, and writes **results**.
+A benchmark run generates one shared, deterministic **corpus**, loads it into one
+or more **engines** through **adapters**, runs each **scenario** of a **suite**
+against that resident data, scores the outcome, and renders **results**.
 
 ```
-suite.yaml ──▶ scenarios ──▶ [ generate → load → execute ] ──▶ results (.json + .md)
-                  │                         ▲
-                  └── adapters per engine ──┘
+corpus ──▶ suite ──▶ scenarios ──▶ [ generate → load → execute → report ] ──▶ results (.json) + report (.html + .md)
+                          │                              ▲
+                          └──── adapters per engine ─────┘
 ```
 
 ## Engine
@@ -68,7 +68,7 @@ engines. Adapters are selected per engine via the `adapter` field. See
 ## Suite
 
 A **suite** is an ordered collection of scenarios with shared defaults
-(`timeout_seconds`, `concurrency`, `selectivity`, …) and a default HTTP outcome
+(`timeout_seconds`, `concurrency`, …) and a default HTTP outcome
 policy. The reference suite is `TPCQF`, defined in
 `bench/scenarios/tpcqf/suite.yaml`, which lists its scenarios by ID under
 `scenario_ids`. See [Benchmark Suites](/cqf-bench/concepts/benchmark-suites/).
@@ -90,11 +90,12 @@ See [Test Cases](/cqf-bench/concepts/test-cases/).
 
 ## Selectivity
 
-**Selectivity** is the fraction of generated data expected to match a scenario's
-logic — e.g. a selectivity of `0.2` means roughly 20% of generated conditions
-match the scenario's valueset or predicate. It is applied deterministically by
-the data generator so that result counts are predictable and correctness can be
-asserted. The default is `0.2`, overridable per suite or per scenario.
+**Selectivity** is the fraction of corpus data expected to match a scenario's
+logic. It is **baked into the data design** rather than set by a CLI flag: the
+corpus varies along two axes — resource-level (within a patient) and
+population-level (across patients), each banded at 20/50/80 — and each scenario's
+predicate samples the band it targets. Because the generator is deterministic,
+result counts are predictable and correctness can be asserted.
 
 ## Scoring
 
@@ -111,24 +112,26 @@ Scoring is deliberately strict and separates HTTP outcome from correctness:
   timed-out requests are excluded from latency percentiles, so an engine is never
   credited with fast timing for a wrong or unsupported answer.
 
-The `--score-mode` flag switches between `compat` (use each scenario's
-`expected_http`) and `strict-2xx` (require 2xx for both setup and main calls).
+Each scenario is scored against its own `expected_http` policy (inherited from the
+suite when not set).
 
 ## Results
 
-Every run writes a JSON report and a Markdown summary, keyed by a `run_id`, a
-hash of the suite files, and the git commit. The Markdown summary presents a
-**Conformance Matrix** and a **Capability + Performance Matrix** with one column
-group per engine. See [Results](/cqf-bench/concepts/results/) and the
+`execute.py` writes one JSON report per engine (`results/<engine-name>.json`),
+each carrying a hash of the suite files and the git commit. `report.py` renders
+those into a **Conformance Matrix** and a **Capability + Performance Matrix** with
+one column group per engine. See [Results](/cqf-bench/concepts/results/) and the
 [Output Format reference](/cqf-bench/reference/output-format/).
 
-## The three phases
+## The four scripts
 
-| Phase | Script | What it does |
-| --- | --- | --- |
-| **Generate** | `generate_scenario_data.py` or `run_benchmark.py --run-phase generate` | Writes the full payload tree + `dataset.json` for one suite/scale/selectivity. |
-| **Load** | `load_test_data.py` (or `run_benchmark.py --run-phase load`) | One pass: preloads shared artifacts and **all** setup bundles from the tree (`dataset.json` supplies suite + scale when omitted). |
-| **Execute** | `execute_tests.py` (or `run_benchmark.py --run-phase execute`) | HTTP benchmark + report only; reads `main` payloads from disk when provided. |
+| Script | What it does |
+| --- | --- |
+| **`generate.py`** | Builds the shared corpus + scenario catalog for one scale (`--out corpus/ --scale N`). Selectivity is baked into the data design. |
+| **`load.py`** | Streams the corpus into engine(s) over HTTP — base URLs, local or remote. Loads all enabled engines concurrently by default. |
+| **`execute.py`** | Runs the selected scenarios (`--select`) against an engine **sequentially** so latency isn't distorted by contention. Writes `results/<engine-name>.json`. |
+| **`report.py`** | Renders the per-engine results JSON into branded HTML + Markdown. |
 
-There is no combined “full” mode: run **generate → load → execute** (or use the
-wrapper scripts for the same split). Layout reference: `bench/DATA_LAYOUT.md`.
+Run them in order: **generate → load → execute → report**. For a comparison across
+machines, run separate `execute.py --engine` invocations and merge the results
+files with `report.py`. Layout reference: `bench/DATA_LAYOUT.md`.

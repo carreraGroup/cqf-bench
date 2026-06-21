@@ -11,7 +11,8 @@ override.
 ## 1. CQF Bench workflow
 
 **What it shows:** the end-to-end path from suite definition to reports, through
-the generate → load → execute phases, with the engine under test on the right.
+the generate → load → execute → report phases, with the engine under test on the
+right.
 
 ```mermaid
 flowchart LR
@@ -20,24 +21,26 @@ flowchart LR
   end
 
   subgraph Generate
-    SC --> GEN[generate_scenario_data.py]
-    GEN --> DATA[(deterministic<br/>FHIR payloads)]
+    SC --> GEN[generate.py]
+    GEN --> DATA[(shared corpus<br/>+ catalog + expected)]
   end
 
   subgraph Load
-    DATA --> LOAD[load_test_data.py]
+    DATA --> LOAD[load.py]
     LOAD --> ENG[(Engine<br/>under test)]
   end
 
   subgraph Execute
-    SC --> EXEC[execute_tests.py]
+    SC --> EXEC[execute.py]
     DATA --> EXEC
     EXEC <--> ENG
     EXEC --> SCORE{score:<br/>HTTP + correctness}
   end
 
-  SCORE --> RJSON[results/run_id.json]
-  SCORE --> RMD[results/run_id.md]
+  SCORE --> RJSON["results/&lt;engine&gt;.json"]
+  RJSON --> REPORT[report.py]
+  REPORT --> RHTML[results/report.html]
+  REPORT --> RMD[results/report.md]
 ```
 
 ## 2. Engine adapter architecture

@@ -36,28 +36,22 @@ in the repository.
 
 ## Adding a scenario
 
-Scenarios are folder-based. Create a directory under
-`bench/scenarios/tpcqf/<SCENARIO_ID>/` containing:
+There are two scenario kinds, authored in different places.
 
-- `scenario.yaml` — the scenario definition.
-- `scenario.cql` — the CQL (when CQL is required).
-- `expected.yaml` — correctness validators.
-- `data.yaml` — data generation config (Type 2 scenarios only).
-- `match.fsh`, `variations.fsh`, `mutator.yaml` — fixtures and the
-  selectivity-driven mutator (Type 2 only).
+**Capability scenarios (`CAP###`)** are defined in code in
+[`cqf_bench/catalog.py`](https://github.com/carreraGroup/cqf-bench/blob/master/cqf_bench/catalog.py).
+A CAP family pairs a CQL library with the **exact expected answer per archetype**,
+computed from the shared-corpus design rules — so a new scenario must declare both
+its CQL and the value it should return for each archetype (`pL/pM/pH/pOUT`).
+`generate.py` materializes the libraries, ValueSets, `expected/<id>.yaml`, and
+inline-data templates from the catalog. Add the family there, extend the expected
+derivation, and confirm `tests/test_corpus_generation.py` still re-derives every
+expectation independently.
 
-Then add the ID to `scenario_ids` in `bench/scenarios/tpcqf/suite.yaml`. The
-validator fails if a scenario folder exists but isn't listed, so don't leave
-orphans.
-
-To avoid regenerating setup data during runs, pre-generate payloads:
-
-```bash
-python scripts/generate_scenario_data.py \
-  --suite bench/scenarios/tpcqf/suite.yaml \
-  --out data/generated/scenario_payloads \
-  --scale 1000
-```
+**Conformance scenarios (`CONF###`)** stay folder-based. Create a directory under
+`bench/scenarios/tpcqf/<CONF_ID>/` containing a `scenario.yaml` with the request
+(`method`, `path`, optional `query`/`payload`) and an `expected_http` map bucketing
+status codes into `success` / `unsupported` / `warning` / `fail`.
 
 See [Test Cases](/cqf-bench/concepts/test-cases/) and the
 [Configuration Reference](/cqf-bench/reference/configuration/) for the full

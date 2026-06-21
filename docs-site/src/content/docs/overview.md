@@ -37,19 +37,28 @@ every engine, so results can be diffed, published, and trusted.
 
 ## How it's structured
 
-A run moves through three phases that you can invoke together or separately:
+A run moves through four standalone steps that you invoke in sequence:
 
-1. **Generate** — Produce deterministic FHIR payloads for each scenario from FSH
-   templates and a selectivity-driven mutator.
-2. **Load** — Preload required libraries, measures, valuesets, and setup data into
-   the target engine.
-3. **Execute** — Run each scenario's request, classify the HTTP outcome, validate
-   correctness, and record timing for correct responses only.
+1. **Generate** (`generate.py`) — Build **one shared corpus** (TPC-H style) of
+   deterministic FHIR data plus a scenario catalog. Every scenario reads the same
+   corpus; selectivity is baked into the data design and sampled by each
+   scenario's predicate, not set as a generation knob.
+2. **Load** (`load.py`) — Stream the corpus into the target engine(s) over HTTP.
+3. **Execute** (`execute.py`) — Run each scenario's request, classify the HTTP
+   outcome, validate correctness, and record timing for correct responses only.
+   Engines run sequentially so latency never contends.
+4. **Report** (`report.py`) — Render the per-engine results JSON into a branded
+   HTML + Markdown report.
+
+Scenario selection is the friendly `--select` keyword (`conf` / `cap` /
+`preload` / `inline`, a family, or a single id), and each of generate, load, and
+execute shows a progress bar.
 
 The harness is intentionally dependency-light: a set of Python scripts under
-`scripts/`, YAML configuration under `bench/`, and PyYAML as the only runtime
-dependency. Engines run as Docker containers (or any reachable endpoint you
-configure).
+`scripts/`, a shared library under `cqf_bench/` (corpus, catalog, loading,
+executing, reporting, progress), YAML configuration under `bench/`, and PyYAML as
+the only runtime dependency. Engines run as Docker containers (or any reachable
+endpoint you configure).
 
 ## Core building blocks
 
@@ -59,7 +68,7 @@ configure).
 | **Adapter** | Per-engine logic that rewrites paths, methods, and payloads. |
 | **Suite** | An ordered list of scenarios with shared defaults and HTTP policy. |
 | **Scenario (test case)** | A single check: an operation, its CQL, expected HTTP, and validators. |
-| **Selectivity** | The fraction of generated data expected to match a scenario's logic. |
+| **Selectivity** | Built into the shared corpus along two axes (resource-level within a patient and population-level across patients, banded 20/50/80); each scenario's predicate samples it rather than it being a generation knob. |
 | **Result** | The per-scenario, per-engine outcome plus timing, written to JSON and Markdown. |
 
 See [Core Concepts](/cqf-bench/concepts/) for the full model.

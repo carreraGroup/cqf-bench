@@ -78,8 +78,10 @@ per-scenario detail.
 - `requests_per_patient` — requests issued per synthetic patient.
 - `selectivity` — default match fraction for data generation.
 
-CLI flags (`--timeout`, `--concurrency`, `--selectivity`) override suite defaults
-at run time; a scenario's own fields override the suite for that scenario.
+The `--timeout` flag on `load.py` / `execute.py` overrides the suite's
+`timeout_seconds` at run time; a scenario's own fields override the suite for that
+scenario. Selectivity is no longer a run-time knob — it is baked into the shared
+corpus and sampled by each scenario's predicate.
 
 ## HTTP outcome policy
 
@@ -93,8 +95,6 @@ at run time; a scenario's own fields override the suite for that scenario.
 | `fail` | Explicit failure statuses (red); anything unclassified also fails. |
 
 A scenario may define its own `expected_http`; otherwise it inherits the suite's.
-Running with `--score-mode strict-2xx` ignores these policies and requires `2xx`
-for both setup and main calls.
 
 ## Validating a suite
 

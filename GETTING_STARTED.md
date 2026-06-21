@@ -1,136 +1,141 @@
 # Getting Started
 
-This is a minimal quickstart for running `cqf-bench` with the open-source CQF Ruler engine.
+A minimal quickstart for running `cqf-bench` against the open-source CQF Ruler
+engine, using the four-step **generate → load → execute → report** pipeline.
 
 ## Fast Smoke Test
 
-Use this path to verify the harness, engine startup, data generation, and report
-generation end to end against the public reference engine (HAPI CQF Ruler).
+Verify the harness, engine startup, corpus generation, and reporting end to end
+against the public reference engine (HAPI CQF Ruler).
 
-**Expected time:** ~10–15 minutes on a typical developer machine (most of it is the
-first Docker image pull and engine startup).
-
-**Requirements:** Docker running, Python 3.11+, ports `8081` free.
+**Expected time:** ~10–15 minutes (most of it the first Docker image pull and
+engine startup). **Requirements:** Docker running, Python 3.11+, port `8081` free.
 
 ```bash
 cd cqf-bench
 
 # 0) Local config from tracked templates
 cp bench/config/engines.example.yaml bench/config/local.engines.yaml
-cp docker-compose.override.yml.example docker-compose.override.yml
 
-# 1) Start the reference engine and confirm health
-python scripts/manage_engines.py bootstrap --engines bench/config/local.engines.yaml --engine hapi-cqf-ruler-local
-python scripts/manage_engines.py health    --engines bench/config/local.engines.yaml --engine hapi-cqf-ruler-local
+# 1) Start the reference engine (HAPI CQF Ruler) and wait for health
+docker run -d --name hapi-cqf-ruler -p 8081:8080 \
+  -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest
+#   wait until http://localhost:8081/fhir/metadata returns HTTP 200 (JVM startup)
 
 # 2) Python environment
 scripts/bootstrap_python_env.sh --recreate
 source .venv/bin/activate
 
-# 3) Generate -> load -> execute a small run
-python scripts/generate_scenario_data.py \
-  --suite bench/scenarios/tpcqf/suite.yaml \
-  --out data/generated/smoke_s100_sel20 \
-  --scale 100 --selectivity 0.2
-python scripts/load_test_data.py \
-  --engines bench/config/local.engines.yaml \
-  --generated-data-root data/generated/smoke_s100_sel20 \
-  --filter-engine hapi-cqf-ruler-local
-python scripts/execute_tests.py \
-  --engines bench/config/local.engines.yaml \
-  --generated-data-root data/generated/smoke_s100_sel20 \
-  --filter-engine hapi-cqf-ruler-local \
-  --out results/smoke_s100_sel20
+# 3) generate -> load -> execute -> report (small run, resident scenarios)
+python scripts/generate.py --out corpus/smoke --scale 100
+python scripts/load.py    --corpus corpus/smoke --engines bench/config/local.engines.yaml --engine hapi-cqf-ruler-local
+python scripts/execute.py --corpus corpus/smoke --engines bench/config/local.engines.yaml --engine hapi-cqf-ruler-local --select preload
+python scripts/report.py
 ```
 
-Expected: the health step returns HTTP `200` for `http://localhost:8081/fhir/metadata`,
-and the run writes a report pair:
+Expected: `report.py` writes a branded report pair:
 
 ```
-results/<run_id>.json
-results/<run_id>.md
+results/report.html   # self-contained, shareable
+results/report.md     # for GitHub / PRs
 ```
 
-Open the `.md` report — conformance and capability matrices use `PASS` / `FAIL` /
-`UNSUPPORTED` / `NOT_RUN` (see the status legend at the top of the report). For a
-preview of what a report looks like before you run anything, see
+Open `results/report.html` — the scorecard shows per-engine correctness and
+latency; the scenario matrix shows CAP correctness (✓/✗ + p50) and CONF
+conformance buckets (success / unsupported / warning / fail). For a preview, see
 [examples/reports/](examples/reports/).
 
-If a step fails, the most common causes are: port `8081` already in use, Docker not
-running, the image still pulling, or the engine not yet healthy — re-run the `health`
-command and wait for `200` before continuing.
+If a step fails, the most common causes are: port `8081` in use, Docker not
+running, the image still pulling, or the engine not yet healthy — wait for
+`http://localhost:8081/fhir/metadata` to return `200` before continuing.
 
 The sections below explain each step in more detail.
 
 ## Local config files
 
-Use the tracked examples as templates:
-
 ```bash
 cp bench/config/engines.example.yaml bench/config/local.engines.yaml
-cp docker-compose.override.yml.example docker-compose.override.yml
 ```
 
-`bench/config/local.engines.yaml` and `docker-compose.override.yml` are local-only and gitignored.
-Example files may use localhost endpoints, which are valid defaults for local runs.
+`bench/config/local.engines.yaml` is local-only and gitignored. Engines are
+plain `base_url`s (local or remote) — the pipeline scripts do **no** Docker
+management, so you start/stop engines however you like (the `docker run` above,
+or your own orchestration).
 
 ## 1) Stand up CQF Ruler (Docker)
 
-From repo root:
-
 ```bash
-cd cqf-bench
-python scripts/manage_engines.py bootstrap --engines bench/config/local.engines.yaml --engine hapi-cqf-ruler-local
-python scripts/manage_engines.py health --engines bench/config/local.engines.yaml --engine hapi-cqf-ruler-local
+docker run -d --name hapi-cqf-ruler -p 8081:8080 \
+  -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest
 ```
 
-Expected: health returns HTTP `200` for `http://localhost:8081/fhir/metadata`.
+Wait for `http://localhost:8081/fhir/metadata` to return HTTP `200` (HAPI's JVM
+startup takes a minute or two).
 
 ## 2) Bootstrap Python environment
 
 ```bash
-cd cqf-bench
 scripts/bootstrap_python_env.sh --recreate
 source .venv/bin/activate
 ```
 
-## 3) Run the 3-step benchmark flow
+## 3) The generate → load → execute → report flow
 
-### 3.1 Generate data (scale 100, selectivity 20%)
+### 3.1 Generate the shared corpus (scale 100)
 
 ```bash
-python scripts/generate_scenario_data.py \
-  --suite bench/scenarios/tpcqf/suite.yaml \
-  --out data/generated/scenario_payloads_s100_sel20 \
-  --scale 100 \
-  --selectivity 0.2
+python scripts/generate.py --out corpus/smoke --scale 100
 ```
 
-This also writes `dataset.json` in that directory so **load** / **execute** can
-omit `--suite` and `--scale` when you point at the same path.
+One shared corpus serves every scenario — there is no `--selectivity` knob;
+selectivity is built into the data design (two axes, both banded 20/50/80) and
+sampled by each scenario's predicate. `generate.py` also emits the scenario
+catalog (CQL libraries, ValueSets, exact expected answers, inline-data templates)
+and a `manifest.json`. Useful knobs: `--density`, `--population-mix`,
+`--variation/--no-variation`, `--seed`, `--format`.
 
-### 3.2 Load generated setup data into engine (preload only)
+### 3.2 Load the corpus into the engine
 
 ```bash
-python scripts/load_test_data.py \
+python scripts/load.py \
+  --corpus corpus/smoke \
   --engines bench/config/local.engines.yaml \
-  --generated-data-root data/generated/scenario_payloads_s100_sel20 \
-  --filter-engine hapi-cqf-ruler-local
+  --engine hapi-cqf-ruler-local
 ```
 
-### 3.3 Execute tests (no setup reload)
+Loads all *enabled* engines concurrently by default; `--engine` narrows to one.
 
-Inline tests (`CAP###-I`) will inject generated `main` payloads from `--generated-data-root`.
+### 3.3 Execute scenarios
 
 ```bash
-python scripts/execute_tests.py \
+python scripts/execute.py \
+  --corpus corpus/smoke \
   --engines bench/config/local.engines.yaml \
-  --generated-data-root data/generated/scenario_payloads_s100_sel20 \
-  --filter-engine hapi-cqf-ruler-local \
-  --out results/tpcqf_s100_sel20_execute
+  --engine hapi-cqf-ruler-local \
+  --select preload
 ```
 
-Report outputs:
+Engines run **sequentially** (one finishes before the next) because execute
+measures latency and engines must not contend. `--select` chooses scenarios:
+`all · conf · cap · preload · inline · <family e.g. CAP02> · <id e.g. CAP02-H-P>`.
+Writes `results/<engine-name>.json`.
 
-- `results/<run_id>.json`
-- `results/<run_id>.md`
+> Inline (`-I`) scenarios send the data in the request and expect the engine to
+> evaluate against only that data. Some engines instead merge it with resident
+> data — a non-normative behavior that will show up as a correctness failure for
+> that engine. Run `--select inline` against an engine with no resident corpus
+> loaded for a clean inline measurement.
+
+### 3.4 Render the report
+
+```bash
+python scripts/report.py
+```
+
+Writes `results/report.html` and `results/report.md` from every
+`results/*.json`. To compare engines run separately (e.g. on different machines),
+pass their result files explicitly:
+
+```bash
+python scripts/report.py results/mercury-local.json results/hapi-cqf-ruler-local.json
+```

@@ -17,7 +17,7 @@ will be added over time.
 | Situation | What to do |
 | --- | --- |
 | Server already accepts scenario paths/methods as written, or only needs different `base_url` / headers | Add a config entry with `adapter: generic-cqf`. |
-| Server needs GET→POST promotion, instance-level operation paths, canonical cleanup, or bundle reshaping | Use an existing adapter if one matches (see [Engine Adapters](/cqf-bench/concepts/engine-adapters/)), or implement a new adapter in `scripts/run_benchmark.py`. |
+| Server needs GET→POST promotion, instance-level operation paths, canonical cleanup, or bundle reshaping | Use an existing adapter if one matches (see [Engine Adapters](/cqf-bench/concepts/engine-adapters/)), or implement a new adapter in the `cqf_bench/` library. |
 
 Most **remote** or **vendor** endpoints start with `generic-cqf` and an honest
 `capabilities` list. Tune until skipped scenarios match what the server truly
@@ -35,7 +35,8 @@ headers (see [Configuration Reference](/cqf-bench/reference/configuration/#secre
 ## 3. Add an engine block
 
 Append (or uncomment) an entry with a **unique** `name` — this is what
-`--filter-engine` and report column headers use.
+`--engine`, the `results/<engine-name>.json` filename, and report column headers
+use.
 
 ```yaml
 engines:
@@ -146,15 +147,23 @@ health route.
 ```bash
 source .venv/bin/activate   # after bootstrap_python_env.sh
 
-python scripts/run_benchmark.py \
-  --run-phase execute \
+python scripts/generate.py --out corpus/ --scale 100
+
+python scripts/load.py \
+  --corpus corpus/ \
   --engines bench/config/local.engines.yaml \
-  --suite bench/scenarios/tpcqf/suite.yaml \
-  --scale 100 \
-  --filter-engine my-cqf-server
+  --engine my-cqf-server
+
+python scripts/execute.py \
+  --corpus corpus/ \
+  --engines bench/config/local.engines.yaml \
+  --engine my-cqf-server \
+  --select all
+
+python scripts/report.py results/my-cqf-server.json
 ```
 
-Inspect `results/<run_id>.md`:
+Inspect `results/report.md`:
 
 - Many `not executed` rows → revisit **capabilities**.
 - Conformance `FAIL` on specific operations → server gap or wrong paths/adapter.
@@ -162,25 +171,35 @@ Inspect `results/<run_id>.md`:
 
 ## 6. Add to a multi-engine comparison
 
-Once the smoke run looks right, include your engine alongside others. See
-[Compare Engines](/cqf-bench/guides/compare-engines/).
+Once the smoke run looks right, include your engine alongside others. Execute each
+engine sequentially against the same corpus, then merge the results files with
+`report.py`. See [Compare Engines](/cqf-bench/guides/compare-engines/).
 
 ```bash
-python scripts/execute_tests.py \
+python scripts/execute.py \
+  --corpus corpus/ \
   --engines bench/config/local.engines.yaml \
-  --generated-data-root data/generated/cmp_s1000_sel20 \
-  --filter-engine hapi-cqf-ruler-local \
-  --filter-engine my-cqf-server \
-  --out results/cmp_s1000_sel20
+  --engine hapi-cqf-ruler-local \
+  --select all
+
+python scripts/execute.py \
+  --corpus corpus/ \
+  --engines bench/config/local.engines.yaml \
+  --engine my-cqf-server \
+  --select all
+
+python scripts/report.py \
+  results/hapi-cqf-ruler-local.json \
+  results/my-cqf-server.json
 ```
 
 ## 7. Implement a new adapter (optional)
 
 When `generic-cqf` is not enough:
 
-1. Subclass `EngineAdapter` in `scripts/run_benchmark.py` (see
-   `HapiCqfRulerAdapter` / `MercuryCqfAdapter` for patterns).
-2. Register it in the `ADAPTERS` dict.
+1. Add an adapter class in the `cqf_bench/` library (see the HAPI CQF Ruler and
+   Mercury adapters for patterns).
+2. Register it so the runner can select it by name.
 3. Set `adapter: your-adapter-name` in the engine entry.
 4. Document behavior on a new page under `docs-site/src/content/docs/engines/`
    and add it to the sidebar in `astro.config.mjs`.

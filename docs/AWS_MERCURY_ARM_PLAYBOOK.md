@@ -119,11 +119,9 @@ Run on your **local machine**:
 
 ```bash
 cd /Users/angelo/cqf-bench
-python3 scripts/run_benchmark.py \
-  --run-phase generate \
-  --scale 1000 \
-  --selectivity 0.2 \
-  --generated-data-root /tmp/cqf-bench-scale1000
+python3 scripts/generate.py \
+  --out /tmp/cqf-bench-scale1000 \
+  --scale 1000
 ```
 
 Then package and upload:
@@ -415,6 +413,11 @@ mkdir -p "$(dirname "$LOG_FILE")"
 mkdir -p "$DATA_DIR"
 mkdir -p "$(dirname "$PID_FILE")"
 
+# Mercury env knobs for large-scale benchmarks (the engine config's docker.env
+# sets these for the Docker path; the native binary needs them exported here).
+export MERCURY_PACKS=interoperability
+export MALLOC_ARENA_MAX=2
+
 nohup "$BIN" \
   --data-dir "$DATA_DIR" \
   --host 127.0.0.1 \
@@ -519,11 +522,10 @@ source .venv/bin/activate
 ## 7.5 Load the scale data into Mercury
 
 ```bash
-python3 scripts/run_benchmark.py \
-  --run-phase load \
+python3 scripts/load.py \
+  --corpus "$HOME/artifacts/cqf-bench-scale1000" \
   --engines bench/config/aws.mercury.local.yaml \
-  --filter-engine mercury-local \
-  --generated-data-root "$HOME/artifacts/cqf-bench-scale1000"
+  --engine mercury-local
 ```
 
 At this point Mercury has built the on-disk RocksDB state for `scale=1000`.
@@ -638,15 +640,16 @@ source .venv/bin/activate
 Because Mercury is already preloaded from the restored RocksDB state, you can skip `load` and go straight to `execute`.
 
 ```bash
-python3 scripts/run_benchmark.py \
-  --run-phase execute \
+python3 scripts/execute.py \
+  --corpus "$HOME/artifacts/cqf-bench-scale1000" \
   --engines bench/config/aws.mercury.local.yaml \
-  --filter-engine mercury-local \
-  --generated-data-root "$HOME/artifacts/cqf-bench-scale1000" \
-  --scale 1000 \
-  --selectivity 0.2 \
-  --out "$HOME/results/scale1000"
+  --engine mercury-local \
+  --select all
+python3 scripts/report.py
 ```
+
+Results are written to `results/mercury-local.json`; `report.py` renders
+`results/report.html` and `results/report.md`.
 
 ## 8.7 Upload results
 
@@ -702,24 +705,21 @@ source .venv/bin/activate
 ## 9.5 Load data into Mercury
 
 ```bash
-python3 scripts/run_benchmark.py \
-  --run-phase load \
+python3 scripts/load.py \
+  --corpus "$HOME/artifacts/cqf-bench-scale1000" \
   --engines bench/config/aws.mercury.local.yaml \
-  --filter-engine mercury-local \
-  --generated-data-root "$HOME/artifacts/cqf-bench-scale1000"
+  --engine mercury-local
 ```
 
 ## 9.6 Execute the benchmark
 
 ```bash
-python3 scripts/run_benchmark.py \
-  --run-phase execute \
+python3 scripts/execute.py \
+  --corpus "$HOME/artifacts/cqf-bench-scale1000" \
   --engines bench/config/aws.mercury.local.yaml \
-  --filter-engine mercury-local \
-  --generated-data-root "$HOME/artifacts/cqf-bench-scale1000" \
-  --scale 1000 \
-  --selectivity 0.2 \
-  --out "$HOME/results/scale1000"
+  --engine mercury-local \
+  --select all
+python3 scripts/report.py
 ```
 
 ## 9.7 Inspect the results
@@ -853,14 +853,12 @@ tar -xzf "$HOME/run/mercury-rocksdb-scale1000.tar.gz" -C "$HOME/run"
 cd "$HOME/src/cqf-bench"
 source .venv/bin/activate
 
-python3 scripts/run_benchmark.py \
-  --run-phase execute \
+python3 scripts/execute.py \
+  --corpus "$HOME/artifacts/cqf-bench-scale1000" \
   --engines bench/config/aws.mercury.local.yaml \
-  --filter-engine mercury-local \
-  --generated-data-root "$HOME/artifacts/cqf-bench-scale1000" \
-  --scale 1000 \
-  --selectivity 0.2 \
-  --out "$HOME/results/scale1000"
+  --engine mercury-local \
+  --select all
+python3 scripts/report.py
 ```
 
 ### 12.7 Push results and terminate
@@ -929,7 +927,7 @@ tar -xzf mercury-rocksdb-scale1000.tar.gz
 
 ## 13.7 Run execute against the NVMe-backed Mercury
 
-Use the same `execute` command pattern as before, but point `--generated-data-root` to:
+Use the same `execute` command pattern as before, but point `--corpus` to:
 
 ```bash
 /mnt/nvme/cqf-bench-scale1000
@@ -950,7 +948,6 @@ Use identical:
 - Mercury source revision
 - `cqf-bench` source revision
 - generated corpus
-- selectivity
 - benchmark command
 
 ## Optional NVMe follow-up

@@ -80,19 +80,18 @@ marked `disabled: true`.
 
 ## 3. Use identical, fair inputs
 
-For a fair comparison, every engine must see the same data. Generate once, then
-load and execute against each engine from that same generated root:
+For a fair comparison, every engine must see the same data. Generate the shared
+corpus once, then load and execute against each engine from that same corpus:
 
 ```bash
-python scripts/generate_scenario_data.py \
-  --suite bench/scenarios/tpcqf/suite.yaml \
-  --out data/generated/cmp_s1000_sel20 \
-  --scale 1000 --selectivity 0.2
+python scripts/generate.py \
+  --out corpus/ \
+  --scale 1000
 ```
 
-Keep `--scale`, `--selectivity`, `--timeout`, `--concurrency`, and `--score-mode`
-constant across engines. Differences should come from the engines, not the
-inputs.
+Keep `--scale` (and `--seed`) constant across engines. Selectivity is baked into
+the corpus, so all engines sample identical data. Differences should come from the
+engines, not the inputs.
 
 ### Fairness considerations
 
@@ -102,25 +101,44 @@ inputs.
 - **Warmup** — the suite issues warmup requests before timing; keep
   `warmup_requests` consistent.
 
-## 4. Run all engines in one invocation
+## 4. Load and execute each engine
 
-`run_benchmark.py` and `execute_tests.py` accept multiple `--filter-engine`
-flags, or none (to run all enabled engines). Running them together produces a
-single report with every engine as a column group:
+Load the shared corpus into both engines (concurrently by default), then execute
+each engine sequentially. `execute.py` measures latency, so engines must not
+contend — run it one engine at a time, writing a per-engine results file:
 
 ```bash
-python scripts/execute_tests.py \
+python scripts/load.py \
+  --corpus corpus/ \
+  --engines bench/config/local.engines.yaml
+
+python scripts/execute.py \
+  --corpus corpus/ \
   --engines bench/config/local.engines.yaml \
-  --generated-data-root data/generated/cmp_s1000_sel20 \
-  --filter-engine hapi-cqf-ruler-local \
-  --filter-engine mercury-local \
-  --out results/cmp_s1000_sel20
+  --engine hapi-cqf-ruler-local \
+  --select all
+
+python scripts/execute.py \
+  --corpus corpus/ \
+  --engines bench/config/local.engines.yaml \
+  --engine mercury-local \
+  --select all
 ```
 
-`mercury-local` is disabled in the default template; remove `disabled` (and
-bootstrap the image) before filtering both engines in one run.
+Each `execute.py` run writes `results/<engine-name>.json`. `report.py` then merges
+every results file into a single side-by-side report. `mercury-local` is disabled
+in the default template; remove `disabled` (and bootstrap the image) before
+executing it.
 
 ## 5. Read the side-by-side matrices
+
+Render every per-engine results file into one merged report:
+
+```bash
+python scripts/report.py \
+  results/hapi-cqf-ruler-local.json \
+  results/mercury-local.json
+```
 
 The Markdown report adds a `Result` / `Time` / `Note` column group per engine, so
 you can scan a row across engines:
@@ -146,6 +164,7 @@ A few interpretation tips:
 ## 6. Keep the comparison reproducible
 
 Each report records the suite hash and git commit. To re-run a comparison later,
-use the same suite revision and the same generated data root. Archive the
-`results/*.json` files alongside the generated data manifest so others can
-reproduce your numbers. See [Publish Results](/cqf-bench/guides/publish-results/).
+use the same suite revision and regenerate the corpus with the same `--scale` and
+`--seed`. Archive the `results/*.json` files alongside the corpus parameters so
+others can reproduce your numbers. See
+[Publish Results](/cqf-bench/guides/publish-results/).

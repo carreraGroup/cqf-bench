@@ -3,13 +3,15 @@ title: Results
 description: What a benchmark run produces, how outcomes are scored, and how to read the matrices.
 ---
 
-Every run writes two artifacts to the output directory (default `results/`):
+Execution and reporting write artifacts to the `results/` directory:
 
-- `results/<run_id>.json` — the complete machine-readable report.
-- `results/<run_id>.md` — a human-readable Markdown summary.
+- `results/<engine-name>.json` — `execute.py` writes one complete,
+  machine-readable report per engine.
+- `results/report.html` and `results/report.md` — `report.py` renders the
+  per-engine JSON files into a branded HTML report and a human-readable Markdown
+  summary.
 
-`<run_id>` is `<suite_id>_<scale>_<random_suffix>`, e.g.
-`TPCQF_100_ab12cd`. For the precise JSON schema and field-by-field reference, see
+For the precise JSON schema and field-by-field reference, see
 [Output Format](/cqf-bench/reference/output-format/).
 
 ## Provenance
@@ -18,7 +20,7 @@ Each report records enough to reproduce and trust it:
 
 - `suite_id`, `suite_file`, and a `suite_hash` over all scenario files,
 - the `git_commit` of the harness,
-- `scale`, `concurrency`, `timeout_seconds`, `score_mode`, `repetitions`,
+- `scale`, `seed`, `timeout_seconds`, and the executed `--select` set,
 - start/end timestamps (UTC and local) and `duration_seconds`.
 
 Because the suite hash and git commit are captured, two reports can be compared
@@ -64,7 +66,7 @@ For PASS capability rows, the report records latency in milliseconds:
 | --- | --- |
 | `min`, `avg`, `max` | Across timed requests. |
 | `p50`, `p95`, `p99` | Latency percentiles across timed requests. |
-| `avg_p95_over_repetitions` | The p95 averaged across repeated runs (`--repetitions` / `--runs`). |
+| `avg_p95_over_repetitions` | The p95 averaged across repeated measurements. |
 
 The Markdown matrix shows `avg_p95_over_repetitions` (falling back to `p95`) as
 the headline time. Requests-per-second and average-over-all-latencies are also
@@ -109,13 +111,13 @@ When multiple engines are selected, each engine adds its own
 `Result` / `Time` / `Note` column group, so engines sit side by side for direct
 comparison. See [Compare Engines](/cqf-bench/guides/compare-engines/).
 
-## Quick terminal summary
+## Rendering the report
 
-For a fast textual digest of a JSON report:
+To turn the per-engine results JSON into the HTML + Markdown report:
 
 ```bash
-python scripts/summarize_report.py results/<run_id>.json
+python scripts/report.py
 ```
 
-This prints per-engine, per-scenario lines with timed/unsupported/fail counts and
-p95/p99 where available.
+With no arguments `report.py` renders every `results/*.json`; pass specific files
+to limit it. It writes `results/report.html` and `results/report.md`.
