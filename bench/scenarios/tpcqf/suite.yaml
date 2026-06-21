@@ -4,7 +4,7 @@ description: CQF benchmark split into conformance (CONF###) and capability+perfo
 defaults:
   timeout_seconds: 30
   concurrency: 16
-  warmup_requests: 10
+  warmup_requests: 1
   requests_per_patient: 1
   selectivity: 0.2
 expected_http:
