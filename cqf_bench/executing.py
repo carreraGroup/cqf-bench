@@ -60,31 +60,32 @@ def extract_value(params: dict, expression: str):
     Scalars come back as a value*; list results come back as a node whose nested
     `part[]` entries each carry a value* (returned as a Python list).
     """
-    def find(node):
+    scalars: list = []  # value* on nodes named `expression`
+    nested: list = []   # nested part[] items on a node named `expression` (Mercury lists)
+
+    def walk(node):
         if isinstance(node, dict):
             if node.get("name") == expression:
-                return node
+                for k, v in node.items():
+                    if k.startswith("value"):
+                        scalars.append(v)
+                if "resource" in node:          # list item returned as a resource
+                    scalars.append(node["resource"])
+                if isinstance(node.get("part"), list):
+                    nested.extend(node["part"])
             for v in node.values():
-                r = find(v)
-                if r is not None:
-                    return r
+                walk(v)
         elif isinstance(node, list):
             for it in node:
-                r = find(it)
-                if r is not None:
-                    return r
-        return None
+                walk(it)
 
-    node = find(params)
-    if node is None:
-        return None
-    for k, v in node.items():
-        if k.startswith("value"):
-            return v
-    # list result: nested `part[]` items (each a value* or a resource) — return
-    # the items so callers can count them.
-    if isinstance(node.get("part"), list):
-        return node["part"]
+    walk(params)
+    if nested:                       # Mercury list: one node, nested items
+        return nested
+    if len(scalars) == 1:            # scalar
+        return scalars[0]
+    if len(scalars) > 1:             # HAPI list: repeated same-named params
+        return scalars
     return None
 
 
@@ -116,9 +117,11 @@ class EngineExecutor:
             rtype = "Library" if sub == "libraries" else "ValueSet"
             for f in sorted(d.glob("*.json")):
                 res = json.loads(f.read_text())
-                body = json.dumps(res).encode()
                 hdrs = {"Content-Type": "application/fhir+json", **self.cfg.headers}
-                _http("PUT", f"{fhir}/{rtype}/{res['id']}", body=body, headers=hdrs, timeout=self.timeout)
+                # NOTE: engines cache the compiled library by id+version, so changing
+                # CQL without bumping the version requires a fresh engine to recompile.
+                _http("PUT", f"{fhir}/{rtype}/{res['id']}",
+                      body=json.dumps(res).encode(), headers=hdrs, timeout=self.timeout)
 
     # -- one $evaluate request, timed --
     def _evaluate(self, scenario: dict, patient: str) -> tuple[int, object, float]:

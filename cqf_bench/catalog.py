@@ -94,7 +94,7 @@ define "WithJoin":
     with [Observation] O
       such that O.subject.reference.value = {_PATIENT_REF}
         and O.status.value = 'final'
-        and O.code ~ C.code)
+        and O.code.coding[0].code = C.code.coding[0].code)
 """,
     "BenchCAP07": f"""library BenchCAP07 version '{LIB_VERSION}'
 {_HEADER}context Patient
@@ -103,7 +103,7 @@ define "WithoutJoin":
     without [Observation] O
       such that O.subject.reference.value = {_PATIENT_REF}
         and O.status.value = 'cancelled'
-        and O.code ~ C.code)
+        and O.code.coding[0].code = C.code.coding[0].code)
 """,
     "BenchCAP08": f"""library BenchCAP08 version '{LIB_VERSION}'
 {_HEADER}{_VS_DECL}context Patient
@@ -140,6 +140,9 @@ def library_resources() -> list[dict]:
             "id": lib_id,
             "url": f"http://cqf-bench/fhir/Library/{lib_id}",
             "version": LIB_VERSION,
+            # CQF Ruler resolves a library's CQL source by matching Library.name to
+            # the `library <name>` identifier in the CQL — must be set or it can't load.
+            "name": lib_id,
             "status": "active",
             "type": {"coding": [{
                 "system": "http://terminology.hl7.org/CodeSystem/library-type",
