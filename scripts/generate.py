@@ -25,6 +25,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from cqf_bench import catalog  # noqa: E402
 from cqf_bench.corpus import CorpusSpec, write_corpus  # noqa: E402
+from cqf_bench.progress import ProgressBoard  # noqa: E402
 
 
 def parse_mix(text: str) -> tuple[float, float, float]:
@@ -70,7 +71,10 @@ def main() -> int:
     )
 
     t0 = time.perf_counter()
-    manifest = write_corpus(args.out, spec)
+    with ProgressBoard([("generate", spec.scale)]) as board:
+        manifest = write_corpus(args.out, spec,
+                                progress=lambda n: board.advance("generate", n, "materializing"))
+        board.finish("generate")
     # Emit the execute-ready scenario catalog (valuesets, libraries, expected,
     # inline-data) and record it in the manifest.
     cat = catalog.write_catalog(args.out, spec)

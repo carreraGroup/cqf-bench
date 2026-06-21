@@ -53,6 +53,41 @@ def archetype_of(patient_index: int, scale: int, mix) -> str:
     return archetype_for((patient_index - 1) / scale, tuple(mix))
 
 
+# ---- conformance (CONF) scenarios -------------------------------------------
+def load_conf_scenarios(suite_dir: Path) -> list[dict]:
+    """Load folder-based CONF conformance scenarios (id, method, path, expected_http)."""
+    out = []
+    for d in sorted(suite_dir.glob("CONF*")):
+        f = d / "scenario.yaml"
+        if f.is_file():
+            out.append(yaml.safe_load(f.read_text()))
+    return out
+
+
+def select_conf(confs: list[dict], selectors: list[str]) -> list[dict]:
+    if not selectors or "all" in selectors:
+        return list(confs)
+    sel = {s.lower() for s in selectors}
+    return [c for c in confs if "conf" in sel or c["id"].lower() in sel]
+
+
+def classify_conf(status: int, expected: dict) -> str:
+    for bucket in ("success", "unsupported", "warning", "fail"):
+        if status in (expected.get(bucket) or []):
+            return bucket
+    return "unexpected"
+
+
+def _sub_pid(obj, pid: str = "p1"):
+    if isinstance(obj, str):
+        return obj.replace("{patient_id}", pid)
+    if isinstance(obj, dict):
+        return {k: _sub_pid(v, pid) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_sub_pid(x, pid) for x in obj]
+    return obj
+
+
 # ---- result extraction ------------------------------------------------------
 def extract_value(params: dict, expression: str):
     """Pull the scalar / boolean / list result for `expression` out of a Parameters.
@@ -199,6 +234,32 @@ class EngineExecutor:
                 "max": lat[-1], "mean": sum(lat) / n,
             },
             "errors": errors,
+        }
+
+    # -- run one conformance probe (single request, classified by status) --
+    def run_conf(self, conf: dict, progress: ProgressCb) -> dict:
+        method = conf.get("method", "GET")
+        path = _sub_pid(conf.get("path", "/"))
+        url = self.cfg.base_url + self.cfg.cqf_base_path + path
+        if conf.get("query"):
+            q = {k: _sub_pid(str(v)) for k, v in conf["query"].items()}
+            url += ("&" if "?" in url else "?") + urllib.parse.urlencode(q)
+        hdrs = dict(self.cfg.headers)
+        body = None
+        if conf.get("payload") is not None:
+            body = json.dumps(_sub_pid(conf["payload"])).encode()
+            hdrs["Content-Type"] = "application/fhir+json"
+        t0 = time.perf_counter()
+        status, _, _ = _http(method, url, body=body, headers=hdrs, timeout=self.timeout)
+        dt = (time.perf_counter() - t0) * 1000.0
+        bucket = classify_conf(status, conf.get("expected_http", {}))
+        progress(1, conf["id"])
+        return {
+            "id": conf["id"], "type": "conformance", "method": method, "path": conf.get("path"),
+            "http_status": status, "conformance": bucket,
+            "passed": bucket in ("success", "unsupported"),
+            "requests": 1, "latency_ms": {"p50": dt, "p95": dt, "max": dt, "mean": dt},
+            "errors": [] if bucket in ("success", "unsupported") else [f"HTTP {status} ({bucket})"],
         }
 
 

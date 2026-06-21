@@ -19,8 +19,10 @@ from pathlib import Path
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from cqf_bench.executing import EngineExecutor, select_scenarios, total_requests  # noqa: E402
-from cqf_bench.loading import EngineConfig, load_engines  # noqa: E402
+from cqf_bench.executing import (  # noqa: E402
+    EngineExecutor, load_conf_scenarios, select_conf, select_scenarios, total_requests,
+)
+from cqf_bench.loading import load_engines  # noqa: E402
 from cqf_bench.progress import ProgressBoard  # noqa: E402
 
 
@@ -33,6 +35,8 @@ def main() -> int:
                     help="run only this engine (repeatable)")
     ap.add_argument("--select", default="all",
                     help="scenario selection (comma-separated): all|conf|cap|preload|inline|<family>|<id>")
+    ap.add_argument("--suite", type=Path, default=Path("bench/scenarios/tpcqf"),
+                    help="folder with CONF conformance scenarios (default bench/scenarios/tpcqf)")
     ap.add_argument("--out", type=Path, default=Path("results"), help="results output dir")
     ap.add_argument("--max-patients", type=int, default=None,
                     help="cap patients per scenario (for quick/small runs)")
@@ -40,8 +44,10 @@ def main() -> int:
     args = ap.parse_args()
 
     manifest = json.loads((args.corpus / "manifest.json").read_text())
-    scenarios = select_scenarios(manifest.get("scenarios", []), [s.strip() for s in args.select.split(",")])
-    if not scenarios:
+    selectors = [s.strip() for s in args.select.split(",")]
+    scenarios = select_scenarios(manifest.get("scenarios", []), selectors)
+    confs = select_conf(load_conf_scenarios(args.suite) if args.suite.is_dir() else [], selectors)
+    if not scenarios and not confs:
         raise SystemExit(f"no scenarios matched --select {args.select!r}")
     engines = load_engines(args.engines, args.engine)
     if not engines:
@@ -49,29 +55,31 @@ def main() -> int:
 
     scale = manifest["scale"]
     n = min(scale, args.max_patients) if args.max_patients else scale
-    per_engine_reqs = total_requests(scenarios, n)
+    per_engine_reqs = total_requests(scenarios, n) + len(confs)
     args.out.mkdir(parents=True, exist_ok=True)
 
     print(f"corpus {args.corpus}  scale {scale:,}  patients/scenario {n:,}  rules_hash {manifest['rules_hash']}")
-    print(f"executing {len(scenarios)} scenario(s) x {n:,} = {per_engine_reqs:,} requests/engine "
+    print(f"executing {len(scenarios)} CAP x {n:,} + {len(confs)} CONF = {per_engine_reqs:,} requests/engine "
           f"against {len(engines)} engine(s) sequentially: {', '.join(e.name for e in engines)}\n")
 
     results: dict[str, dict] = {}
     with ProgressBoard([(e.name, per_engine_reqs) for e in engines]) as board:
         for engine in engines:  # SEQUENTIAL — no engine contention during timing
             t0 = time.perf_counter()
+            adv = lambda d, ph: board.advance(engine.name, d, ph)  # noqa: E731
             try:
                 ex = EngineExecutor(engine, manifest, args.corpus, timeout=args.timeout, max_patients=n)
-                board.advance(engine.name, 0, "preloading")
-                ex.preload()
-                scen_results = [ex.run_scenario(sc, lambda d, ph: board.advance(engine.name, d, ph))
-                                for sc in scenarios]
+                if scenarios:
+                    board.advance(engine.name, 0, "preloading")
+                    ex.preload()
+                scen_results = [ex.run_scenario(sc, adv) for sc in scenarios]
+                conf_results = [ex.run_conf(c, adv) for c in confs]
                 board.finish(engine.name)
                 results[engine.name] = {
                     "engine": engine.name, "adapter": engine.adapter, "base_url": engine.base_url,
                     "rules_hash": manifest["rules_hash"], "scale": scale, "patients": n,
                     "select": args.select, "seconds": time.perf_counter() - t0,
-                    "scenarios": scen_results,
+                    "scenarios": scen_results + conf_results,
                 }
                 out_file = args.out / f"{engine.name}.json"
                 out_file.write_text(json.dumps(results[engine.name], indent=2) + "\n")

@@ -220,8 +220,12 @@ def _open_writer(path: Path, fmt: str):
     raise ValueError(f"unknown format {fmt!r}")
 
 
-def write_corpus(out: Path, spec: CorpusSpec) -> dict:
-    """Materialize the resident substrate + manifest. Returns the manifest dict."""
+def write_corpus(out: Path, spec: CorpusSpec, progress=None) -> dict:
+    """Materialize the resident substrate + manifest. Returns the manifest dict.
+
+    ``progress`` (optional) is called with the per-patient count as each patient
+    is written, for a progress bar.
+    """
     if spec.fmt == "ndjson-zst" and _zstd is None:
         spec.fmt = "ndjson-gz"  # graceful fallback
     data_dir = out / "data"
@@ -246,6 +250,8 @@ def write_corpus(out: Path, spec: CorpusSpec) -> dict:
                 w.write(chunk)
                 raw_bytes += len(chunk)
                 sub += 1
+                if progress is not None:
+                    progress(1)
                 if sub >= take:
                     break
         finally:
