@@ -10,10 +10,12 @@ what each one is intended to test. Scenarios fall into two intents:
   implement a given CQF / Clinical Reasoning operation, over a given verb and
   addressing form (type-level vs. instance-level), and return a CQF-conformant
   status code? These are untimed PASS / UNSUPPORTED / WARNING / FAIL checks.
+  CONF scenarios are folder-based.
 - **Capability + Performance (`CAP###`) — engine stress probes.** Each one
-  isolates a single CQL construct and exercises it against deterministically
-  generated data, to see whether the engine evaluates it *correctly* and *how
-  hard it has to work* as data scales. Timed only on correct responses.
+  isolates a single CQL construct and exercises it against the deterministically
+  generated shared corpus, to see whether the engine evaluates it *correctly* and
+  *how hard it has to work* as data scales. Timed only on correct responses.
+  CAP scenarios are defined in code in `cqf_bench/catalog.py`.
 
 For the scoring rules behind these, see [Test Cases](/cqf-bench/concepts/test-cases/),
 [Golden Validation](/cqf-bench/concepts/golden-validation/), and
@@ -22,24 +24,25 @@ intent and audit status is `catalog.md` in the repository root.
 
 ## Reading this catalog
 
-- **Variants.** Each capability scenario ships as two variants that share
+- **Delivery.** Each capability scenario ships in two delivery forms that share
   identical CQL but differ in how data reaches the engine:
-  `-P` (**Preload** — data loaded into the server as resident data, with an
-  optional restart before timed execution) and `-I` (**Inline** — data sent in
-  the request payload as a bundle). Comparing `-P` vs. `-I` for the same logic
-  shows how an engine's resident-data path compares to its inline-data path.
-- **Selectivity.** Capability scenarios target a selectivity of `0.2`, so where a
-  filter applies, roughly 20% of generated resources match. This keeps result
-  counts predictable so correctness can be asserted. Unfiltered scenarios (count
-  / return all) still run over the full generated set.
-- **Fixtures.** Data is generated from each scenario's `match.fsh` /
-  `variations.fsh` templates and `mutator.yaml`, producing `Condition` resources
-  (matching and non-matching) plus linked `Observation` resources and a standard
-  `Patient` and `ValueSet`. A few scenarios add a **local `mutator.yaml`** or
-  **`fixed_templates`** so the data matches what the CQL is meant to stress.
-- **Golden validation.** Each `CAP###` row asserts the **expected answer** in
-  `expected.yaml` (counts, booleans, list length, sort order). HTTP `200` with a
-  wrong answer is **FAIL** / incorrect result — not timed. See
+  `-P` (**resident** — data preloaded into the server, with an optional restart
+  before timed execution) and `-I` (**inline** — data sent in the request payload
+  as a bundle). Comparing `-P` vs. `-I` for the same logic shows how an engine's
+  resident-data path compares to its inline-data path.
+- **Selectivity bands.** Result-shaping CAP families come in three selectivity
+  bands — **L** (low), **M** (medium), and **H** (high) — so the same logic runs
+  against predictably different result sizes. Selectivity is baked into the corpus
+  design (resource-level within a patient and population-level across patients) and
+  sampled by each scenario's predicate; it is not a runtime flag. Unfiltered
+  families (count / return all) run over the full generated set without bands.
+- **Expected answers.** Each CAP family pairs its CQL with the **exact expected
+  answer per archetype**, computed from the corpus design rules in
+  `cqf_bench/catalog.py`. `generate.py` materializes the libraries, ValueSets,
+  `expected/<id>.yaml`, and inline-data templates from the catalog.
+- **Golden validation.** Each `CAP###` scenario asserts that expected answer
+  (counts, booleans, list length, sort order). HTTP `200` with a wrong answer is
+  **FAIL** / incorrect result — not timed. See
   [Golden Validation](/cqf-bench/concepts/golden-validation/).
 
 ---
@@ -54,8 +57,13 @@ endpoint is reachable and returns a conformant status; `422` is reported as
 `WARNING`, and `5xx`/timeout as `FAIL`.
 
 **Correctness:** CONF scenarios do not use golden result validators — they only
-check HTTP class. Where `$evaluate` is called, CQL is the trivial
-`ConformanceTrue` define so the probe stays wire-focused.
+check HTTP class.
+
+**Folder schema.** Each CONF probe lives under
+`bench/scenarios/tpcqf/<CONF_ID>/scenario.yaml` and issues a single request. The
+schema is minimal: `id`, `name`, `method`, `path`, an optional `query`, an optional
+`payload`, and an `expected_http` map bucketing status codes into `success`,
+`unsupported`, `warning`, and `fail`. The suite's `suite.yaml` lists only CONF ids.
 
 ### System operations
 
@@ -135,172 +143,126 @@ definition with its dependencies.
 
 ## Capability + performance scenarios (`CAP###`)
 
-Each scenario below isolates one CQL construct. The point is not breadth of CQL
-in a single query but a clean, comparable probe: change one thing, measure
-correctness and cost. Each runs as `-P` (preload) and `-I` (inline).
+CAP scenarios are defined in code in `cqf_bench/catalog.py` — not as folders. Each
+**family** isolates one CQL construct: the point is not breadth of CQL in a single
+query but a clean, comparable probe — change one thing, measure correctness and
+cost. There are **11 families**. The result-shaping families (CAP02, CAP03, CAP04)
+each come in three selectivity **bands** — **L**, **M**, **H** — which expands the
+result-shaping families to **33 banded scenarios**. Every scenario runs in both
+delivery forms, `-P` (resident) and `-I` (inline), except CAP11, which is inline
+only. Scenario ids take the shape `<family>-<band>-<delivery>` (e.g. `CAP02-H-P`)
+or `<family>-<delivery>` for unbanded families (e.g. `CAP06-P`).
 
-Unless noted, the default mutator generates **40** `Condition` rows per patient
-(**8** match / **32** nomatch at selectivity `0.2`), with **final** observations
-on match rows and **cancelled** observations on nomatch rows.
+Each family pairs its CQL with the **exact expected answer per archetype**,
+computed directly from the corpus design rules in `cqf_bench/catalog.py`.
+`generate.py` materializes the libraries, ValueSets, `expected/<id>.yaml`, and
+inline-data templates from the catalog. A `200` with a wrong answer is **FAIL** —
+not timed.
 
-### CAP001 — Count retrieve all of one resource
+### CAP01 — Count retrieve all of one resource
 
 ```cql
-define "CountAllCondition":
-  Count([Condition] C)
+define "CountAll": Count([Condition])
 ```
 
 **Tests:** an unfiltered retrieve of every resource of a type, then an aggregate
-`Count`. **Why it's hard / what it stresses:** this is the floor for retrieve
-cost — the engine must materialize and model-map every `Condition`. Latency here
-tracks raw retrieve-and-count throughput as data scales, with no filtering to
-amortize. Use it as the baseline the filtered scenarios are compared against.
+`Count`. **Why it's hard:** this is the floor for retrieve cost — the engine must
+materialize and model-map every `Condition`, with no filtering to amortize. Use it
+as the baseline the filtered families are compared against. Unbanded.
 
-**Golden validation:** `tokenized_numeric_equals` with expression `total_count` →
-**40** per patient (`valueInteger` on the count parameter).
-
-### CAP002 — Retrieve based on valueset
+### CAP02 — Retrieve based on valueset (L / M / H)
 
 ```cql
-define "CountValueSetRetrieve":
-  Count([Condition: "Bench Condition ValueSet"] C)
+define "CountMed": Count([Condition: "VS Med"])
 ```
 
 **Tests:** a terminology-filtered retrieve, with valueset membership expressed
-inside the retrieve (`[Condition: "…ValueSet"]`). **Why it's hard:** the engine
-must resolve and expand the valueset and apply code membership during retrieval.
-It probes terminology resolution and whether the engine can push the filter into
-the retrieve rather than fetching everything first.
+inside the retrieve (`[Condition: "VS …"]`). **Why it's hard:** the engine must
+resolve and expand the valueset and apply code membership during retrieval, and
+ideally push the filter into the retrieve rather than fetching everything first.
+Banded L/M/H by the selectivity of the targeted valueset.
 
-**Golden validation:** `round(total_count * selectivity)` → **8** per patient
-(same expected count as CAP003).
-
-### CAP003 — Valueset retrieve plus valueset predicate
+### CAP03 — Valueset retrieve plus valueset predicate (L / M / H)
 
 ```cql
-define "CountValueSetWhere":
-  Count([Condition] R where R.code in "Bench Condition ValueSet")
+define "WhereMed": Count([Condition] C where C.code in "VS Med")
 ```
 
-**Tests:** the *same logical result* as CAP002, but written as a post-retrieve
-`where … in "ValueSet"` predicate instead of a typed retrieve. **Why it's hard:**
-it reveals optimization differences — a naive engine retrieves all conditions and
+**Tests:** the *same logical result* as CAP02, but written as a post-retrieve
+`where … in "VS …"` predicate instead of a typed retrieve. **Why it's hard:** it
+reveals optimization differences — a naive engine retrieves all conditions and
 filters in memory, while an optimizing engine recognizes the predicate is
-equivalent to a filtered retrieve. **Comparing CAP002 vs. CAP003** on the same
-engine is the interesting signal.
+equivalent to a filtered retrieve. **Comparing CAP02 vs. CAP03** at the same band
+on the same engine is the interesting signal.
 
-**Golden validation:** same as CAP002 — **8** via `round(total_count * selectivity)`.
-Comparing CAP002 vs. CAP003 latency on the same engine is only meaningful when
-both pass this check.
-
-### CAP004 — Resource return projection
+### CAP04 — Resource return projection (L / M / H)
 
 ```cql
-define "ReturnConditionIds":
-  [Condition] R return R.id.value
+define "ReturnMed": [Condition: "VS Med"] C return C.id.value
 ```
 
 **Tests:** a `return` projection that materializes a value per resource rather
-than aggregating. **Why it's hard:** unlike the `Count` scenarios, the engine must
-build and serialize a full result list. It stresses result-set materialization
-and response serialization, and shows how response size affects latency.
+than aggregating. **Why it's hard:** unlike the `Count` families, the engine must
+build and serialize a full result list, so response size feeds directly into
+latency. Banded L/M/H.
 
-**Golden validation:** `min_items` on the `ReturnConditionIds` parameter's `part`
-array — at least **40** elements (one id per condition, unfiltered retrieve).
-
-### CAP005 — Tuple populated from another define
+### CAP05 — Tuple populated from another define
 
 ```cql
-define "BaseConditions":
-  [Condition] C where C.code in "Bench Condition ValueSet"
-
+define "BaseMed": [Condition: "VS Med"]
 define "TupleFromBase":
-  Count(
-    "BaseConditions" C
-      return { id: Coalesce(C.id, ''), code: Coalesce(C.code.coding[0].code, '') }
-  )
+  Count("BaseMed" C return { id: Coalesce(C.id, ''), code: Coalesce(C.code.coding[0].code, '') })
 ```
 
 **Tests:** one define consuming another define's result, plus tuple construction
 with `Coalesce` and nested path navigation (`code.coding[0].code`). **Why it's
-hard:** it exercises the define dependency graph (does the engine evaluate and
-reuse `BaseConditions` cleanly?) together with structured-value construction and
-null-safe accessors.
+hard:** it exercises the define dependency graph together with structured-value
+construction and null-safe accessors. Unbanded.
 
-**Golden validation:** `round(total_count * selectivity)` → **8** (only
-valueset-matching conditions from `BaseConditions`).
-
-### CAP006 — Retrieve with `with`-clause join
+### CAP06 — Retrieve with `with`-clause join
 
 ```cql
-define "CountWithJoin":
-  Count(
-    [Condition] C
-      with [Observation] O
-        such that O.subject.reference.value = 'Patient/' + Patient.id.value
-          and O.code ~ C.code
-  )
+define "WithJoin":
+  Count([Condition] C
+    with [Observation] O
+      such that O.subject.reference.value = 'Patient/' + Patient.id.value
+        and O.status.value = 'final'
+        and O.code.coding[0].code = C.code.coding[0].code)
 ```
 
 **Tests:** a correlated semi-join between `Condition` and `Observation` on subject
-and code equivalence (`~`). **Why it's hard:** without optimization the cost is
-roughly |Condition| × |Observation| per patient. It probes join evaluation
-strategy and code-equivalence semantics, and is where engines with naive nested
-iteration show their cost most clearly.
+and code. **Why it's hard:** without optimization the cost is roughly
+|Condition| × |Observation| per patient. It probes join evaluation strategy, and is
+where engines with naive nested iteration show their cost most clearly. Unbanded.
 
-**Fixture design:** scenario-local `mutator.yaml` links **only** `ConditionMatch`
-to `ObservationFinal`. Nomatch conditions have **no** related observation, so the
-semi-join cannot spuriously match via a cancelled obs on a nomatch code.
-
-**Golden validation:** `round(total_count * selectivity)` → **8** (only the eight
-match rows satisfy `with [Observation] … and O.code ~ C.code`).
-
-### CAP007 — Retrieve with `without`-clause join
+### CAP07 — Retrieve with `without`-clause join
 
 ```cql
-define "CountWithoutJoin":
-  Count(
-    [Condition] C
-      without [Observation] O
-        such that O.subject.reference.value = 'Patient/' + Patient.id.value
-          and O.status.value = 'cancelled'
-          and O.code ~ C.code
-  )
+define "WithoutJoin":
+  Count([Condition] C
+    without [Observation] O
+      such that O.subject.reference.value = 'Patient/' + Patient.id.value
+        and O.status.value = 'cancelled'
+        and O.code.coding[0].code = C.code.coding[0].code)
 ```
 
 **Tests:** an anti-join — conditions with **no** matching cancelled observation.
-**Why it's hard:** negation is harder to optimize than the semi-join in CAP006;
-the engine must prove absence across the correlated set rather than stop at the
-first match. Comparing CAP006 vs. CAP007 isolates semi-join vs. anti-join cost.
+**Why it's hard:** negation is harder to optimize than the semi-join in CAP06; the
+engine must prove absence across the correlated set rather than stop at the first
+match. Comparing CAP06 vs. CAP07 isolates semi-join vs. anti-join cost. Unbanded.
 
-**Fixture design:** default mutator — nomatch rows include a **cancelled**
-observation correlated on code, so they are excluded by `without … status =
-'cancelled'`.
-
-**Golden validation:** `round(total_count * selectivity)` → **8** (conditions with
-no matching cancelled observation).
-
-### CAP008 — Query with sort
+### CAP08 — Query with sort
 
 ```cql
-define "SortedConditionIds":
-  [Condition] C
-    sort by id.value
+define "SortedMed": [Condition: "VS Med"] C sort by id.value
 ```
 
-**Tests:** a retrieve followed by `sort by` on a discriminating key (`id.value`),
-not a field that is identical on every row. **Why it's hard:** it exercises the
-engine's sort path and stable-ordering behavior over a result list — separate
-machinery from filtering and aggregation, and a common source of cost on large
-result sets.
+**Tests:** a retrieve followed by `sort by` on a discriminating key (`id.value`).
+**Why it's hard:** it exercises the engine's sort path and stable-ordering behavior
+over a result list — separate machinery from filtering and aggregation, and a
+common source of cost on large result sets. Unbanded.
 
-**Golden validation:**
-
-- `min_items` on `SortedConditionIds` `part` — **40** ids.
-- `response_regex` on the raw body — match ids (`…-m-…`) appear before nomatch ids
-  (`…-n-…`) in serialized output, proving sort order is not arbitrary.
-
-### CAP009 — Complex predicate with function calls
+### CAP09 — Compound predicate with function calls
 
 ```cql
 define function "ComplexMatch"(C Condition):
@@ -308,81 +270,58 @@ define function "ComplexMatch"(C Condition):
     and StartsWith(ToString(C.recordedDate), '2024')
     and exists(C.clinicalStatus.coding CS where CS.code = 'active')
     and Length(Coalesce(C.id, '')) > 5
-    and C.code in "Bench Condition ValueSet"
-
-define "ComplexPredicateCount":
-  Count([Condition] C where "ComplexMatch"(C))
+    and C.code in "VS High"
+define "CompoundCount": Count([Condition] C where "ComplexMatch"(C))
 ```
 
-**Tests:** a user-defined function invoked per row inside a `where`, combining
-null checks, string/temporal handling (`ToString`, `StartsWith`), a nested
-`exists`, `Length`/`Coalesce`, and valueset membership. **Why it's hard:** it
-stresses per-row function-call overhead and breadth of the engine's function
-library all at once — the most computationally demanding predicate in the suite.
+**Tests:** a user-defined function invoked per row inside a `where`, combining null
+checks, string/temporal handling (`ToString`, `StartsWith`), a nested `exists`,
+`Length`/`Coalesce`, and valueset membership. **Why it's hard:** it stresses per-row
+function-call overhead and breadth of the engine's function library at once — the
+most computationally demanding predicate in the suite. Unbanded.
 
-**Golden validation:** `round(total_count * selectivity)` → **8** at default
-selectivity `0.2`.
-
-### CAP010 — Many returned results with `exists`
+### CAP10 — Existence over a filtered set
 
 ```cql
-define "ExistsManyResults":
-  exists([Condition] C where C.code in "Bench Condition ValueSet")
+define "ExistsHigh": exists([Condition: "VS High"])
 ```
 
-**Tests:** existence over a large filtered set. **Why it's hard:** the correct,
-efficient behavior is to short-circuit at the first match; a naive engine
-materializes the whole filtered set before answering. With many matches present,
-this scenario distinguishes engines that short-circuit `exists` from those that
-don't.
+**Tests:** existence over a filtered set. **Why it's hard:** the correct, efficient
+behavior is to short-circuit at the first match; a naive engine materializes the
+whole filtered set before answering. Unbanded.
 
-**Selectivity:** `selectivity: 0.5` on `scenario.yaml` (overrides the suite
-default `0.2`) so **half** of generated conditions match the valueset — a denser
-positive set for `exists` without changing the CQL.
-
-**Golden validation:** `value_type_and_equals` — `valueBoolean: true` on the
-`exists` result (any matching parameter node).
-
-### CAP011 — `let` expression
+### CAP11 — `let` expression (inline only)
 
 ```cql
-define "LetCount":
-  Count(
-    [Condition] C
-      let CId: C.id
-      where CId is not null
-  )
+define "LetNonNullId":
+  Count([Condition] C let CId: C.id where CId is not null)
 ```
 
 **Tests:** a `let` binding scoped inside a query, followed by a null filter and
-count. **Why it's hard:** it exercises query-scoped variable binding and
-evaluation order — a correctness probe for `let` handling more than a heavy
-performance load.
-
-**Fixture design:** `fixed_templates` adds **two** extra `ConditionMissingId`
-instances (no `id` field) on top of the usual 40 generated conditions.
-
-**Golden validation:** `tokenized_numeric_equals` with expression
-`total_count - null_id_count` → **38** per patient (`null_id_count` is **2** from
-the harness context).
+count. **Why it's hard:** it exercises query-scoped variable binding and evaluation
+order — a correctness probe for `let` handling more than a heavy performance load.
+The inline body carries an edge slot (a `Condition` with no `id`) so the null
+filter has something to exclude. Inline (`-I`) only; unbanded.
 
 ---
 
 ## Coverage at a glance
 
-| Construct | Scenario | Compare against |
-| --- | --- | --- |
-| Unfiltered retrieve + count | CAP001 | Baseline for all others |
-| Valueset retrieve | CAP002 | CAP003 (predicate form) |
-| Valueset predicate | CAP003 | CAP002 (retrieve form) |
-| Return projection | CAP004 | CAP001 (count vs. materialize) |
-| Define-to-define + tuples | CAP005 | — |
-| Semi-join (`with`) | CAP006 | CAP007 (anti-join) |
-| Anti-join (`without`) | CAP007 | CAP006 (semi-join) |
-| Sort | CAP008 | — |
-| Complex predicate + functions | CAP009 | — |
-| `exists` short-circuit | CAP010 | CAP002 (count vs. exists) |
-| `let` binding | CAP011 | — |
+| Construct | Family | Bands | Compare against |
+| --- | --- | --- | --- |
+| Unfiltered retrieve + count | CAP01 | — | Baseline for all others |
+| Valueset retrieve | CAP02 | L/M/H | CAP03 (predicate form) |
+| Valueset predicate | CAP03 | L/M/H | CAP02 (retrieve form) |
+| Return projection | CAP04 | L/M/H | CAP01 (count vs. materialize) |
+| Define-to-define + tuples | CAP05 | — | — |
+| Semi-join (`with`) | CAP06 | — | CAP07 (anti-join) |
+| Anti-join (`without`) | CAP07 | — | CAP06 (semi-join) |
+| Sort | CAP08 | — | — |
+| Compound predicate + functions | CAP09 | — | — |
+| `exists` short-circuit | CAP10 | — | CAP02 (count vs. exists) |
+| `let` binding | CAP11 | — | — |
 
-Each row runs as both preload (`-P`) and inline (`-I`); compare the two variants
-to see how an engine's resident-data path compares to its inline-data path.
+Each family runs as both resident (`-P`) and inline (`-I`) — except CAP11, inline
+only — so you can compare an engine's resident-data path against its inline-data
+path. The expected answer for every scenario is computed per archetype in
+`cqf_bench/catalog.py`.

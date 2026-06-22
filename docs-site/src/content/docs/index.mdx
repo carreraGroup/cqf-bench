@@ -72,12 +72,11 @@ cp bench/config/engines.example.yaml bench/config/local.engines.yaml
 
 <TabItem label="Docker engine">
 
-The fastest path to a running CQF server is [HAPI CQF Ruler](/cqf-bench/engines/hapi-cqf-ruler/):
+The fastest path to a running CQF server is [HAPI CQF Ruler](/cqf-bench/engines/hapi-cqf-ruler/). Start it yourself with `docker run`, then point the engine config at it:
 
 ```bash
-python scripts/manage_engines.py bootstrap \
-  --engines bench/config/local.engines.yaml \
-  --engine hapi-cqf-ruler-local
+docker run -d --name hapi-cqf-ruler -p 8081:8080 \
+  -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest
 ```
 
 Image: `alphora/cqf-ruler:latest` on port **8081**.

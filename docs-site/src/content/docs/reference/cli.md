@@ -102,38 +102,13 @@ python scripts/report.py \
 | `--dir PATH` | `results` | Directory of results JSON when no files are given. |
 | `--out PATH` | `results/report` | Output path stem; writes `.html` and `.md`. |
 
-## `manage_engines.py`
-
-Manage target engines via Docker.
-
-```bash
-python scripts/manage_engines.py bootstrap \
-  --engines bench/config/local.engines.yaml \
-  --engine hapi-cqf-ruler-local
-```
-
-**Positional action** (one of):
-
-| Action | Description |
-| --- | --- |
-| `pull` | Pull the engine image. |
-| `build` | Build the engine image. |
-| `up` | Start the engine container. |
-| `down` | Stop and remove the engine container. |
-| `status` | Show container status. |
-| `health` | Probe the engine's `health_path`. |
-| `bootstrap` | Pull/build as needed, start, and wait for health. |
-
-| Flag | Default | Description |
-| --- | --- | --- |
-| `--engines PATH` | `bench/config/engines.example.yaml` | Engines config file. |
-| `--engine NAME` | _(all Docker-enabled)_ | Apply only to the named engine(s). Repeatable. |
-
-Actions only apply to engines with `docker.enabled: true`; others are skipped.
+There is no engine-management script. Start each target engine yourself with a
+raw `docker run` (or your own orchestration), then point CQF Bench at it by
+setting the engine's `base_url` in your engines config.
 
 ## `validate_scenarios.py`
 
-Validate a folder-based suite.
+Structurally validate the folder-based CONF conformance suite.
 
 ```bash
 python scripts/validate_scenarios.py --suite bench/scenarios/tpcqf/suite.yaml

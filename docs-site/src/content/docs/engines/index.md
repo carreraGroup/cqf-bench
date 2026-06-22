@@ -14,9 +14,7 @@ optionally backed by a **product-specific guide** below.
    `engines.example.yaml`).
 2. Each engine names an **adapter** that translates engine-neutral scenarios into
    that server's HTTP shape.
-3. Scenarios declare **required capabilities**; engines missing a capability skip
-   those scenarios (they are not failed).
-4. You load the corpus into the engines, then execute the suite against each
+3. You load the corpus into the engines, then execute the suite against each
    engine with `--engine`. See [Compare Engines](/cqf-bench/guides/compare-engines/).
 
 For the full adapter model, see [Engine Adapters](/cqf-bench/concepts/engine-adapters/).
@@ -29,13 +27,13 @@ Step-by-step setup for engines we document explicitly:
 | --- | --- | --- | --- |
 | **HAPI CQF Ruler** | [HAPI CQF Ruler](/cqf-bench/engines/hapi-cqf-ruler/) | `hapi-cqf-ruler` | Open-source Docker image; includes an engine-specific observed-behavior section for known local benchmark caveats. |
 | **Mercury** | [Mercury](/cqf-bench/engines/mercury/) | `mercury-cqf` | Local image workflow with adapter-specific request shaping and engine-specific observed behavior notes. |
-| **Other CQF servers** | [Add an engine](/cqf-bench/guides/add-an-engine/) | `generic-cqf` or a product adapter | Add your own YAML block; tune `capabilities` to match what the server supports. |
+| **Other CQF servers** | [Add an engine](/cqf-bench/guides/add-an-engine/) | `generic-cqf` or a product adapter | Add your own YAML block pointing at the server's `base_url`. |
 
 ## Bring your own engine
 
 Any CQF-capable endpoint can be benchmarked if you:
 
-1. Add a YAML block with the correct `base_url`, paths, and **capabilities**.
+1. Add a YAML block with the correct `base_url` and base paths.
 2. Pick an adapter (`generic-cqf` when the server already matches scenario
    shapes, or implement a new adapter when it does not).
 
@@ -47,10 +45,10 @@ Walkthrough: **[Add an engine](/cqf-bench/guides/add-an-engine/)**.
 # Copy template config
 cp bench/config/engines.example.yaml bench/config/local.engines.yaml
 
-# Bootstrap a documented engine (example: HAPI CQF Ruler)
-python scripts/manage_engines.py bootstrap \
-  --engines bench/config/local.engines.yaml \
-  --engine hapi-cqf-ruler-local
+# Start a documented engine yourself (example: HAPI CQF Ruler), then point
+# the engine config at it
+docker run -d --name hapi-cqf-ruler -p 8081:8080 \
+  -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest
 
 # Generate the shared corpus, load it, then execute against one engine
 python scripts/generate.py --out corpus/ --scale 100

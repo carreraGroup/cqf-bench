@@ -1,8 +1,10 @@
 # Design: Shared corpus, phased execution, and compiled inline payloads
 
-**Status:** Proposal (implementation-ready spec)  
-**Audience:** Implementer (e.g. Codex) — no prior chat context required  
-**Scope:** TPCQF-style bench (`bench/scenarios/tpcqf`); harness (`scripts/run_benchmark.py`) and generate/load/execute flow
+**Status:** Implemented — design record. The shared corpus / inline-assembly
+approach described here is now the pipeline (`generate.py` → `load.py` →
+`execute.py` → `report.py`); the legacy `run_benchmark.py` harness has been removed.  
+**Audience:** Anyone reviewing how/why the current pipeline is shaped this way  
+**Scope:** TPCQF-style bench (`bench/scenarios/tpcqf`) and the generate/load/execute/report flow
 
 ---
 
@@ -119,7 +121,11 @@ Compiler expands to the same per-key output files.
 
 **Execute ordering (default):** run scenarios that require **resident data** (or assume it) **before** scenarios that are **inline-only**, when both are selected in one invocation. Allow override flags for power users.
 
-**Capabilities:** engines without `resident_data_load` skip load and resident scenarios; engines without `inline_bundle_execute` skip inline scenarios — behavior should remain explicit in reports (skipped + reason).
+**Selection, not gating:** scenarios are chosen with `--select` (resident `-P`,
+inline `-I`, family, or id) rather than gated by engine capability flags. An
+engine that doesn't implement an operation simply returns a non-2xx status, which
+surfaces as a correctness failure (CAP) or a conformance bucket (CONF) in the
+report — explicit, not silently skipped.
 
 ---
 
@@ -139,13 +145,20 @@ Implementers SHOULD define or extend:
 
 ---
 
-## 7. Relationship to current codebase (handoff hints)
+## 7. As built
 
-- Today: `run_benchmark.py` has generate/load/execute phases, adapters, `prepare_payload`, FSH mutation pipeline, legacy `<scenario>/setup|main/` trees, and newer unified `corpus/setup` + `corpus/main` layout.
-- **Target:** resident load uses **one** merged resident bundle per patient from the **shared permuted pool**; **no** per-scenario resident setup in execute.
-- **Target:** inline uses **`corpus/inline/...`** compiled from **assembly specs**, not only `data.yaml` `main` generator unless that pipeline is refactored to be the assembler backend.
+This proposal was implemented and the legacy `run_benchmark.py` harness (with its
+FSH-mutation pipeline and per-scenario `setup|main/` trees) was removed. The
+shipping shape:
 
-Implementer should grep for: `prepare_payload`, `fsh_mutation`, `output_mode`, `apply_generated_*_overrides`, `load_unified_corpus_preload`, `run_scenario`.
+- **Generation** (`scripts/generate.py` + `cqf_bench/corpus.py`/`catalog.py`): one
+  shared, deterministic corpus built from K archetype templates via a streaming
+  stamp; CAP scenarios and their exact per-archetype expected answers come from
+  the in-code catalog, not per-scenario `data.yaml`/mutators.
+- **Resident load** uses one merged resident corpus per engine from the shared
+  pool; there is **no** per-scenario resident setup in execute.
+- **Inline** (`-I`) delivery assembles a `Parameters` body from per-archetype
+  `inline-data/` templates materialized by `generate.py`.
 
 ---
 

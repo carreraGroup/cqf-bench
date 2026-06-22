@@ -13,14 +13,9 @@ adapters, scoring improvements, and documentation fixes are all welcome.
    ```bash
    cp bench/config/engines.example.yaml bench/config/local.engines.yaml
    ```
-3. Optionally copy the Docker override template:
-   ```bash
-   cp docker-compose.override.yml.example docker-compose.override.yml
-   ```
-4. These local files are gitignored and where your real values live:
+3. This local file is gitignored and is where your real values live:
    - `bench/config/local.engines.yaml`
-   - `docker-compose.override.yml`
-5. Install and run the same checks as CI:
+4. Install and run the same checks as CI:
    ```bash
    python -m pip install -e .
    python -m compileall scripts
@@ -82,11 +77,11 @@ Last Audit, Notes) and keep IDs aligned with the suite.
 ## Style expectations
 
 - Keep scenario IDs **stable and deterministic**.
-- Prefer explicit `expected_http` and `expected.yaml` validators over implicit
-  behavior.
-- Keep setup data deterministic and selectivity-driven where relevant.
-- Use `match.fsh` / `variations.fsh` as canonical fixture templates; use
-  `mutator.yaml` for the selectivity mix and uniqueness constraints.
+- Prefer explicit `expected_http` (CONF) and exact per-archetype expected answers
+  (CAP) over implicit behavior.
+- Keep the corpus design deterministic so expectations are reproducible.
+- Author CAP CQL and its expected answers in `cqf_bench/catalog.py`; let
+  `generate.py` materialize the libraries, ValueSets, and `expected/<id>.yaml`.
 - Python is formatted with Black (line length 100).
 
 ## Submitting changes

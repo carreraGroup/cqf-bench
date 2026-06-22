@@ -1,10 +1,11 @@
 id: CONF022
 name: GET /Measure/{id}/$evaluate-measure conformance
-test_type: conformance
-kind: fetch
 method: GET
 path: /Measure/Test/$evaluate-measure
-required_capabilities: []
+query:
+  subject: Patient/{patient_id}
+  periodStart: '2024-01-01'
+  periodEnd: '2024-12-31'
 expected_http:
   success:
   - 200
@@ -31,10 +32,3 @@ expected_http:
   - 502
   - 503
   - 504
-expected_file: expected.yaml
-cql_file: scenario.cql
-cql_entrypoint: ConformanceTrue
-query:
-  subject: Patient/{patient_id}
-  periodStart: '2024-01-01'
-  periodEnd: '2024-12-31'

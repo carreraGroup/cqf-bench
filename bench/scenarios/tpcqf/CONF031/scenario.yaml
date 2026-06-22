@@ -1,10 +1,16 @@
 id: CONF031
 name: POST /Measure/{id}/$care-gaps conformance
-test_type: conformance
-kind: fetch
 method: POST
 path: /Measure/Test/$care-gaps
-required_capabilities: []
+payload:
+  resourceType: Parameters
+  parameter:
+  - name: subject
+    valueString: Patient/{patient_id}
+  - name: periodStart
+    valueDate: '2024-01-01'
+  - name: periodEnd
+    valueDate: '2024-12-31'
 expected_http:
   success:
   - 200
@@ -31,15 +37,3 @@ expected_http:
   - 502
   - 503
   - 504
-expected_file: expected.yaml
-cql_file: scenario.cql
-cql_entrypoint: ConformanceTrue
-payload:
-  resourceType: Parameters
-  parameter:
-  - name: subject
-    valueString: Patient/{patient_id}
-  - name: periodStart
-    valueDate: '2024-01-01'
-  - name: periodEnd
-    valueDate: '2024-12-31'

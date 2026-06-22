@@ -8,8 +8,9 @@ Execution and reporting write artifacts to the `results/` directory:
 - `results/<engine-name>.json` — `execute.py` writes one complete,
   machine-readable report per engine.
 - `results/report.html` and `results/report.md` — `report.py` renders the
-  per-engine JSON files into a branded HTML report and a human-readable Markdown
-  summary.
+  per-engine JSON files into a branded scorecard (HTML) and a human-readable
+  Markdown summary, including a median-p50 latency bar chart and the scenario
+  matrix.
 
 For the precise JSON schema and field-by-field reference, see
 [Output Format](/cqf-bench/reference/output-format/).
@@ -43,7 +44,7 @@ Conformance rows are never timed.
 ### Capability scenarios
 
 Capability rows use [golden validation](/cqf-bench/concepts/golden-validation/):
-correct HTTP status **and** passing `expected.yaml` validators.
+correct HTTP status **and** the **exact expected answer** for the scenario.
 
 A capability scenario row is `PASS` only when **all** of the following hold:
 

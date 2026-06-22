@@ -27,8 +27,9 @@ are three separate, idempotent steps.
 ## 2. New architecture (cqf-bench)
 
 A new package `cqf_bench/` holds the shared library; four standalone scripts are
-the CLI. The old `run_benchmark.py --run-phase {generate,load,execute}` is
-superseded (see §6 — it is retained, not yet deleted, because CI/tests still use it).
+the CLI. The old `run_benchmark.py --run-phase {generate,load,execute}` harness
+and its entire legacy surface have been **deleted** (see §5) — the four scripts
+below are the whole pipeline.
 
 ```
 generate.py → load.py → execute.py → report.py
@@ -141,32 +142,60 @@ equivalence semantics. All 40 `mercury_eval` tests still pass.
 
 ---
 
-## 5. Cleanup in this change
+## 5. Legacy purge in this change
 
-- Removed stale local report artifacts under `results/` (gitignored).
-- README and GETTING_STARTED rewritten to the new four-script CLI.
-- docs-site pages and the AWS runbooks updated from the old `run_benchmark.py
-  --run-phase … --selectivity` workflow to the new pipeline (workflow diagram,
-  contributing "Adding a scenario", output-format, CLI, getting-started, engines,
-  guides, concepts).
-- `docs/reference/configuration.md` still documents the **legacy** scenario/data/
-  mutator/FSH schemas (they correspond to in-tree code CI still uses); a scoping
-  banner now marks them superseded and points to `catalog.py` + the CONF folder
-  schema. Fully porting/removing this reference is bundled into follow-up §6.1.
+The old pipeline and its data model were **fully removed** — there is no longer
+any `run_benchmark.py`-era code, config, scenario format, or doc in the tree.
+
+- **Scripts deleted:** `run_benchmark.py`, `generate_scenario_data.py`,
+  `load_test_data.py`, `execute_tests.py`, `compare_reports.py`,
+  `render_html_report.py`, `generate_synthetic_data.py`, `summarize_report.py`,
+  `run_scale_matrix.sh`, `prototype_corpus_gen.py`, `manage_engines.py` (the
+  Docker-lifecycle helper) and `config_io.py` (its loader).
+- **Tests deleted:** `test_unified_corpus.py`, `test_golden_validation.py`,
+  `test_report_bundle.py`, `test_compare_reports.py` (+ the `tests/fixtures/`
+  golden hashes). `tests/test_corpus_generation.py` is the remaining suite.
+- **Scenario model modernized:** the legacy folder-based CAP scenarios
+  (`bench/scenarios/tpcqf/CAP*-P|I/` with `data.yaml`/`mutator.yaml`/`*.fsh`/
+  `expected.yaml`) are gone — CAP scenarios live in `cqf_bench/catalog.py`. The
+  `CONF###` folders were slimmed to a minimal `scenario.yaml`
+  (`id/name/method/path/[query]/[payload]/expected_http`); their unused
+  `scenario.cql`/`expected.yaml` were removed. `suite.yaml` now lists CONF only.
+  `validate_scenarios.py` was rewritten to validate that minimal CONF schema with
+  no `config_io` dependency.
+- **Config:** the `docker:` block and `capabilities:` list were removed from the
+  engine config and from `EngineConfig` (`cqf_bench/loading.py`); `capabilities`
+  was dead (never read for gating). The required Mercury env now lives in the
+  `docker run` snippets in the config comments + docs. The harness-side container
+  orchestration is gone too: deleted `docker-compose.cqf-bench.yml`,
+  `docker-compose.override.yml.example`, and the related `.gitignore` entry —
+  engines are started with plain `docker run`.
+- **Docs:** README, GETTING_STARTED, CONTRIBUTING, `BENCHMARK_TESTS.md`,
+  `catalog.md` (now keyed to the `catalog.py` CAP families, not deleted folders),
+  the docs-site (concepts, guides, engines, reference incl. a full
+  `configuration.md` rewrite, diagrams), the AWS runbooks, and the design docs
+  were all updated to the four-script pipeline with **no** `manage_engines.py` /
+  `--selectivity` / mutator / FSH references. Deleted the legacy
+  `docs/TPCQF_GOLDEN_VALIDATION.md` and `docs/RETURN_DAY_NOTE.md`.
+- **Examples:** `examples/reports/` regenerated to the new per-engine results
+  schema (illustrative `mercury-local.json` / `hapi-cqf-ruler-local.json` rendered
+  through `cqf_bench.reporting` into `sample-report.html` / `sample-summary.md`);
+  removed the legacy-schema `sample-results.json`.
+- CI (`.github/workflows/ci.yml`) is unchanged and still green: `compileall`,
+  `validate_scenarios.py` (40 CONF), and `unittest discover` all pass.
+
+> Note on lost capability: the old golden-validation harness also exercised
+> Measure `$evaluate-measure` and data-requirements flows that the new pipeline
+> does not yet replace (see §6.1). Those were removed with the legacy code.
 
 ---
 
 ## 6. Known limitations / recommended follow-ups
 
-1. **Retire the old pipeline.** `scripts/run_benchmark.py` (+ `generate_scenario_data.py`,
-   `load_test_data.py`, `execute_tests.py`, `compare_reports.py`,
-   `render_html_report.py`, `generate_synthetic_data.py`) and their tests
-   (`test_unified_corpus.py`, `test_golden_validation.py`, `test_report_bundle.py`,
-   `test_compare_reports.py`) are **still referenced by CI** and provide some
-   capability the new pipeline does not yet replace (Measure `$evaluate-measure`,
-   golden validation, data-requirements). They were intentionally **not deleted**
-   here to avoid breaking CI; retiring them is a coordinated follow-up (port the
-   remaining capability, then remove the old code + update `.github/workflows/ci.yml`).
+1. **Measure / data-requirements coverage** — the deleted harness exercised
+   `$evaluate-measure` and data-requirements; the shared-corpus pipeline does not
+   yet have an equivalent family. Re-add as new CAP families in `catalog.py` when
+   needed.
 2. **Population / measure family** — the design supports a patient-level
    `$evaluate-measure` family; not yet authored (deferred in
    `docs/DESIGN_CORPUS_AND_TESTS.md` §5).

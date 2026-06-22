@@ -14,10 +14,9 @@ see [HAPI CQF Ruler](/cqf-bench/engines/hapi-cqf-ruler/).
 ## 1. Configure multiple engines
 
 Your engines config (`bench/config/local.engines.yaml`) can declare any number of
-engines. Each names its adapter, base URL, base paths, capabilities, and (for
-local containers) Docker settings. The shipped template (`engines.example.yaml`)
-includes **HAPI CQF Ruler** and **Mercury**; enable Mercury only after you have a
-local benchmark image.
+engines. Each names its adapter, base URL, and base paths. The shipped template
+(`engines.example.yaml`) includes **HAPI CQF Ruler** and **Mercury**; enable
+Mercury only after you have a local benchmark image.
 
 ```yaml
 engines:
@@ -27,14 +26,6 @@ engines:
     cqf_base_path: /fhir
     fhir_base_path: /fhir
     data_base_path: /fhir
-    capabilities: [resident_data_load, resident_execute, system_cql, inline_bundle_execute]
-    docker:
-      enabled: true
-      image: alphora/cqf-ruler:latest
-      container_name: hapi-cqf-ruler
-      host_port: 8081
-      container_port: 8080
-      health_path: /fhir/metadata
 
   # mercury-local ships disabled in the template; set disabled: false after
   # building mercury-cqf-bench:latest (see Engine guides → Mercury).
@@ -45,14 +36,6 @@ engines:
     fhir_base_path: /fhir
     data_base_path: /api
     disabled: true
-    capabilities: [resident_data_load, resident_execute, system_cql, inline_bundle_execute, library_write_once_execute_many]
-    docker:
-      enabled: true
-      image: mercury-cqf-bench:latest
-      container_name: mercury-cqf-bench
-      host_port: 8080
-      container_port: 8080
-      health_path: /cqf/metadata
 ```
 
 See the [Configuration Reference](/cqf-bench/reference/configuration/) for every
@@ -61,22 +44,29 @@ selection.
 
 ## 2. Bring the engines up
 
+The pipeline scripts do no Docker management — start each engine yourself, then
+point its config block at the running endpoint:
+
 ```bash
-python scripts/manage_engines.py bootstrap \
-  --engines bench/config/local.engines.yaml \
-  --engine hapi-cqf-ruler-local
+docker run -d --name hapi-cqf-ruler -p 8081:8080 \
+  -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest
 
-# Optional second engine — enable mercury-local in YAML first, then:
-# python scripts/manage_engines.py bootstrap \
-#   --engines bench/config/local.engines.yaml \
-#   --engine mercury-local
-
-python scripts/manage_engines.py health \
-  --engines bench/config/local.engines.yaml
+# Optional second engine — enable mercury-local in YAML first, then start it
+# (the env vars are required; see Engine guides → Mercury):
+# docker run -d --name mercury-cqf-bench -p 8080:8080 \
+#   -e MERCURY_PACKS=interoperability \
+#   -e MERCURY_INTEROPERABILITY_PACK_ENABLED=true \
+#   -e MALLOC_ARENA_MAX=2 \
+#   -e MERCURY_ROCKS_DISABLE_WAL=true \
+#   mercury-cqf-bench:latest
 ```
 
-Omitting `--engine` applies the action to every Docker-enabled engine that is not
-marked `disabled: true`.
+Health-check each one (expect HTTP `200`):
+
+```bash
+curl http://localhost:8081/fhir/metadata
+# curl http://localhost:8080/cqf/metadata
+```
 
 ## 3. Use identical, fair inputs
 
@@ -96,8 +86,8 @@ engines, not the inputs.
 ### Fairness considerations
 
 - **Resource limits** — if you compare local containers, give them equal CPU and
-  memory (see `docker-compose.cqf-bench.yml` for an example of pinned CPUs and
-  memory limits).
+  memory by passing identical `--cpus`, `--memory`, and `--cpuset-cpus` flags to
+  each `docker run`.
 - **Warmup** — the suite issues warmup requests before timing; keep
   `warmup_requests` consistent.
 

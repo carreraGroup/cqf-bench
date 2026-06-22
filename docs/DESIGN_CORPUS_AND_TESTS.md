@@ -127,7 +127,7 @@ denominator scenarios are a follow-on (see §5).
 **Generation impact: none of note.** The generator builds **K archetype
 templates** (~4) once instead of one, then stamps each patient with the
 archetype its rank selects. Build stays in the millisecond range; the streaming
-stamp is unchanged (confirmed in `scripts/prototype_corpus_gen.py`).
+stamp is unchanged (verified by `tests/test_corpus_generation.py`).
 
 ### 1.6 Edge slot (inline-only)
 
@@ -231,8 +231,8 @@ templates. CONF (conformance) scenarios are unchanged and out of scope here.
 **Generation = a spec, not a dataset.** Because the corpus is fully deterministic
 (K archetype templates + rank rules), generation emits a tiny **spec** (~KB) plus
 the archetype templates; patients are produced by a cheap **streaming stamp**
-(string substitution + optional selectivity-invariant variation). Measured in
-`scripts/prototype_corpus_gen.py`: build ~8 ms; ~5k patients/s with variation;
+(string substitution + optional selectivity-invariant variation). Measured during
+prototyping: build ~8 ms; ~5k patients/s with variation;
 100k patients ≈ 20 s / 5.2 GB raw / **59× gzip (264× zstd)**. Two modes:
 
 - **Spec mode (default):** never materialize; load stream-stamps on the fly.

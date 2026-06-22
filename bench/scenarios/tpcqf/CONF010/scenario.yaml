@@ -1,10 +1,11 @@
 id: CONF010
 name: GET /Library/$evaluate conformance
-test_type: conformance
-kind: fetch
 method: GET
 path: /Library/$evaluate
-required_capabilities: []
+query:
+  library: Library/BenchCONF010|1.0.0
+  subject: Patient/{patient_id}
+  expression: ConformanceTrue
 expected_http:
   success:
   - 200
@@ -31,10 +32,3 @@ expected_http:
   - 502
   - 503
   - 504
-expected_file: expected.yaml
-cql_file: scenario.cql
-cql_entrypoint: ConformanceTrue
-query:
-  library: Library/BenchCONF010|1.0.0
-  subject: Patient/{patient_id}
-  expression: ConformanceTrue

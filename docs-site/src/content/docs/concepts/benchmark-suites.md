@@ -3,21 +3,22 @@ title: Benchmark Suites
 description: How suites group scenarios, set defaults, and define HTTP outcome policy.
 ---
 
-A **suite** is the unit you run. It groups an ordered list of scenarios, sets
-shared defaults, and declares a default HTTP outcome policy. The reference suite
-is **TPCQF**, defined in `bench/scenarios/tpcqf/suite.yaml`.
+A **suite** groups the reference **conformance** probes, sets shared defaults, and
+declares a default HTTP outcome policy. The reference suite is **TPCQF**, defined in
+`bench/scenarios/tpcqf/suite.yaml`. The suite lists **only `CONF###` ids** —
+capability scenarios are defined in code in `cqf_bench/catalog.py`, not in the suite
+file.
 
 ## Anatomy of a suite
 
 ```yaml
 suite_id: TPCQF
-description: CQF benchmark split into conformance (CONF###) and capability+performance (CAP###-P/I).
+description: CQF conformance probes (CONF###).
 defaults:
   timeout_seconds: 30
   concurrency: 16
   warmup_requests: 10
   requests_per_patient: 1
-  selectivity: 0.2
 expected_http:
   success: [200, 201]
   unsupported: [400, 404, 405, 409, 410, 415, 422, 501]
@@ -25,9 +26,6 @@ expected_http:
 scenario_ids:
   - CONF001
   - CONF002
-  # ...
-  - CAP001-P
-  - CAP001-I
   # ...
 ```
 
@@ -37,35 +35,28 @@ scenario_ids:
 | `description` | Free-text summary of the suite. |
 | `defaults` | Run defaults applied unless overridden per scenario or by CLI flags. |
 | `expected_http` | Default HTTP outcome policy inherited by scenarios that don't define their own. |
-| `scenario_ids` | Ordered list of scenario folder names to include. |
+| `scenario_ids` | Ordered list of `CONF###` ids to include. |
 
 ## Folder layout
 
-TPCQF uses a folder-based schema. The suite file lists scenario IDs; each ID maps
-to a directory under the suite's base directory:
+The suite file lists conformance ids; each id maps to a directory under the suite's
+base directory:
 
 ```
 bench/scenarios/tpcqf/
   suite.yaml
   CONF010/
     scenario.yaml
-    scenario.cql
-    expected.yaml
-  CAP001-P/
+  CONF030/
     scenario.yaml
-    scenario.cql
-    data.yaml
-    expected.yaml
-    match.fsh
-    variations.fsh
-    mutator.yaml
   ...
 ```
 
-Conformance scenarios need only `scenario.yaml`, `scenario.cql`, and
-`expected.yaml`. Data-backed capability scenarios add `data.yaml` and the FSH +
-mutator fixtures. See [Test Cases](/cqf-bench/concepts/test-cases/) for the
-per-scenario detail.
+Each conformance scenario is a single `scenario.yaml` — one request, classified by
+HTTP status. There is no CQL file, no expected-answer file, and no data fixtures.
+Capability scenarios are materialized from the catalog by `generate.py` and live
+under the corpus output directory, not the suite folder. See
+[Test Cases](/cqf-bench/concepts/test-cases/) for the per-scenario detail.
 
 ## Defaults
 
@@ -76,12 +67,12 @@ per-scenario detail.
   patients.
 - `warmup_requests` — warmup requests issued before timing.
 - `requests_per_patient` — requests issued per synthetic patient.
-- `selectivity` — default match fraction for data generation.
 
 The `--timeout` flag on `load.py` / `execute.py` overrides the suite's
 `timeout_seconds` at run time; a scenario's own fields override the suite for that
-scenario. Selectivity is no longer a run-time knob — it is baked into the shared
-corpus and sampled by each scenario's predicate.
+scenario. Selectivity is not a suite default — it is a property of the shared corpus
+design and each scenario's predicate (see
+[Test Cases](/cqf-bench/concepts/test-cases/#selectivity-and-result-shaping)).
 
 ## HTTP outcome policy
 
@@ -104,15 +95,14 @@ Before running, confirm the suite is well-formed:
 python scripts/validate_scenarios.py --suite bench/scenarios/tpcqf/suite.yaml
 ```
 
-The validator checks that every listed scenario folder exists and is structurally
-valid, that the HTTP policy is well-formed, and — importantly — that no scenario
-folder exists on disk without being listed in `scenario_ids` (no silently ignored
-orphans).
+The validator checks that every listed conformance folder exists and is
+structurally valid, that the HTTP policy is well-formed, and — importantly — that no
+scenario folder exists on disk without being listed in `scenario_ids` (no silently
+ignored orphans).
 
-## Other suites
+## Authoring your own
 
-The repository also includes focused suites such as
-`bench/scenarios/library_write_once_execute_many.yaml`, which writes a library
-once and then evaluates it repeatedly to measure steady-state `$evaluate`
-throughput. You can author your own suite by creating a `suite.yaml` and the
-scenario folders it references. See [Contributing](/cqf-bench/contributing/).
+To add conformance coverage, create a `CONF###` folder with a `scenario.yaml`
+and list its id in `suite.yaml`. To add capability coverage, add a CAP family in
+`cqf_bench/catalog.py` (CQL + the exact per-archetype expected answer). See
+[Contributing](/cqf-bench/contributing/).

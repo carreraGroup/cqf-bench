@@ -380,20 +380,6 @@ engines:
   data_base_path: /api
   fhir_base_path: /fhir
   headers: {}
-  capabilities:
-  - inline_bundle_execute
-  - resident_data_load
-  - resident_execute
-  - system_cql
-  - library_write_once_execute_many
-  docker:
-    enabled: false
-    image: ''
-    container_name: ''
-    host_port: 0
-    container_port: 0
-    env: {}
-    health_path: /cqf/metadata
 EOF
 ```
 

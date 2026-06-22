@@ -1,10 +1,10 @@
 id: CONF002
 name: GET /$cql conformance
-test_type: conformance
-kind: fetch
 method: GET
 path: /$cql
-required_capabilities: []
+query:
+  expression: 'true'
+  subject: Patient/{patient_id}
 expected_http:
   success:
   - 200
@@ -31,9 +31,3 @@ expected_http:
   - 502
   - 503
   - 504
-expected_file: expected.yaml
-cql_file: scenario.cql
-cql_entrypoint: ConformanceTrue
-query:
-  expression: 'true'
-  subject: Patient/{patient_id}

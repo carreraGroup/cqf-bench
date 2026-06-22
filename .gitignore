@@ -8,5 +8,4 @@ data/generated/
 .env.*
 !.env.example
 bench/config/local.engines.yaml
-docker-compose.override.yml
 .claude/

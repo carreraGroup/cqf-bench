@@ -18,28 +18,31 @@ templates into local, gitignored files:
 
 ```bash
 cp bench/config/engines.example.yaml bench/config/local.engines.yaml
-cp docker-compose.override.yml.example docker-compose.override.yml
 ```
 
-`bench/config/local.engines.yaml` and `docker-compose.override.yml` are
-gitignored and are where your real values live. The localhost endpoints in the
-example file are valid defaults for local runs.
+`bench/config/local.engines.yaml` is gitignored and is where your real values
+live. The localhost endpoints in the example file are valid defaults for local
+runs.
 
 ## 2. Stand up HAPI CQF Ruler
 
-From the repository root, bootstrap and health-check the engine container:
+The pipeline scripts do no Docker management — you start the engine yourself and
+point the engine config at the running endpoint. From any shell, start the
+HAPI CQF Ruler container:
 
 ```bash
-python scripts/manage_engines.py bootstrap \
-  --engines bench/config/local.engines.yaml \
-  --engine hapi-cqf-ruler-local
+docker run -d --name hapi-cqf-ruler -p 8081:8080 \
+  -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest
+```
 
-python scripts/manage_engines.py health \
-  --engines bench/config/local.engines.yaml \
-  --engine hapi-cqf-ruler-local
+Then health-check it (JVM startup takes ~1-2 min):
+
+```bash
+curl http://localhost:8081/fhir/metadata
 ```
 
 A healthy engine returns HTTP `200` from `http://localhost:8081/fhir/metadata`.
+To stop and remove the container later: `docker rm -f hapi-cqf-ruler`.
 
 ## 3. Bootstrap the Python environment
 

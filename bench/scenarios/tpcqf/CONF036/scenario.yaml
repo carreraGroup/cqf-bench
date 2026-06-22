@@ -1,10 +1,10 @@
 id: CONF036
 name: GET /Measure/$data-requirements conformance
-test_type: conformance
-kind: fetch
 method: GET
 path: /Measure/$data-requirements
-required_capabilities: []
+query:
+  url: http://example.com/Measure/Test
+  version: 1.0.0
 expected_http:
   success:
   - 200
@@ -31,9 +31,3 @@ expected_http:
   - 502
   - 503
   - 504
-expected_file: expected.yaml
-cql_file: scenario.cql
-cql_entrypoint: ConformanceTrue
-query:
-  url: http://example.com/Measure/Test
-  version: '1.0.0'

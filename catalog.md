@@ -4,17 +4,18 @@ This catalog is the editable source of truth for scenario intent and audit statu
 
 ## How to use this file
 
-- Update `Intent` as tests evolve.
-- During audits, set `Audit Status`, `Last Audit`, and `Notes`.
-- Keep IDs aligned with `bench/scenarios/tpcqf/suite.yaml`.
+- Update `Name`/intent as tests evolve.
+- During audits, set `Audit Status` and `Last Audit`.
+- Keep CONF ids aligned with `bench/scenarios/tpcqf/suite.yaml`; keep CAP families
+  aligned with `cqf_bench/catalog.py`.
 
 Audit status vocabulary: `Not Audited`, `Pass`, `Needs Work`, `Deprecated`.
 
-## Type 1: Conformance Tests (CONF###)
+## Conformance Tests (CONF###)
 
 Purpose: strict endpoint/verb conformance checks for CQF IG operation families. Untimed red/green checks based on expected HTTP outcomes.
 
-**Scope (wire only):** CONF scenarios use trivial CQL (`ConformanceTrue`) and do **not** validate evaluation results. Audit status here means route/verb HTTP policy review, not clinical correctness. See `docs/TPCQF_GOLDEN_VALIDATION.md`.
+**Scope (wire only):** CONF scenarios probe a route/verb and are classified by HTTP status; they do **not** validate evaluation results. Audit status here means route/verb HTTP policy review, not clinical correctness. Each is a folder `scenario.yaml` (`id`, `name`, `method`, `path`, optional `query`/`payload`, `expected_http`).
 
 | ID | Name | Endpoint | Verb | Intent | Audit Status | Last Audit | Notes |
 |---|---|---|---|---|---|---|---|
@@ -59,41 +60,34 @@ Purpose: strict endpoint/verb conformance checks for CQF IG operation families. 
 | CONF062 | GET /ActivityDefinition/{id}/$apply conformance | `/ActivityDefinition/Test/$apply` | `GET` | Verify endpoint/verb is reachable and returns a CQF-conformant status code. | Audited | 2026-03-11 |  |
 | CONF063 | POST /ActivityDefinition/{id}/$apply conformance | `/ActivityDefinition/Test/$apply` | `POST` | Verify endpoint/verb is reachable and returns a CQF-conformant status code. | Audited | 2026-03-11 |  |
 
-## Type 2: Capability + Performance Tests (CAP###-P/I)
+## Capability + Performance Tests (CAP###)
 
-Purpose: data-backed CQL capability and performance checks. Timed only on PASS (expected HTTP + correctness).
+Purpose: data-backed CQL capability and performance checks. Timed only on PASS (2xx **and** the returned value exactly equals the expected answer for the patient's archetype).
 
-**Golden validation:** Each CAP scenario asserts expected results via `expected.yaml` (see `docs/TPCQF_GOLDEN_VALIDATION.md`). Per-patient formulas use `total_count`, `selectivity`, and scenario-specific mutator overlays (CAP006 semi-join, CAP011 null ids).
+**Definition:** CAP families are defined in code in `cqf_bench/catalog.py` (one CQL library per family). Result-shaping families carry **L/M/H** selectivity bands (separate defines in the same library); each family is delivered **resident (`-P`)** and **inline (`-I`)** — 33 scenarios total. Scenario ids are `<family>[-<band>]-<delivery>` (e.g. `CAP01-P`, `CAP02-H-P`, `CAP11-I`). The **exact expected answer per archetype** (`pL/pM/pH/pOUT`) is computed from the corpus design rules and written by `generate.py` to `expected/<id>.yaml` — no per-scenario data files or mutators.
 
-| ID | Variant | Name | Intent | Timed? | Scenario Dir | Audit Status | Last Audit | Notes |
-|---|---|---|---|---|---|---|---|---|
-| CAP001-P | Preload | Count retrieve all of one resource (preload) | Exercise specific CQL behavior with preloaded resident data + restart mode. | PASS only | `bench/scenarios/tpcqf/CAP001-P/` | Audited | 2026-03-11 | Golden: `total_count` (40) |
-| CAP001-I | Inline | Count retrieve all of one resource (inline) | Exercise specific CQL behavior with inline data bundle mode. | PASS only | `bench/scenarios/tpcqf/CAP001-I/` | Audited | 2026-03-11 | Golden: `total_count` (40) |
-| CAP002-P | Preload | Retrieve based on valueset (preload) | Exercise specific CQL behavior with preloaded resident data + restart mode. | PASS only | `bench/scenarios/tpcqf/CAP002-P/` | Audited | 2026-03-11 | Golden: `round(total_count*selectivity)`; pair with CAP003 |
-| CAP002-I | Inline | Retrieve based on valueset (inline) | Exercise specific CQL behavior with inline data bundle mode. | PASS only | `bench/scenarios/tpcqf/CAP002-I/` | Audited | 2026-03-11 | Golden: `round(total_count*selectivity)`; pair with CAP003 |
-| CAP003-P | Preload | Valueset retrieve plus valueset predicate (preload) | Exercise specific CQL behavior with preloaded resident data + restart mode. | PASS only | `bench/scenarios/tpcqf/CAP003-P/` | Audited | 2026-03-11 | Golden: same as CAP002 (equivalence) |
-| CAP003-I | Inline | Valueset retrieve plus valueset predicate (inline) | Exercise specific CQL behavior with inline data bundle mode. | PASS only | `bench/scenarios/tpcqf/CAP003-I/` | Audited | 2026-03-11 | Golden: same as CAP002 (equivalence) |
-| CAP004-P | Preload | Resource return projection (preload) | Exercise specific CQL behavior with preloaded resident data + restart mode. | PASS only | `bench/scenarios/tpcqf/CAP004-P/` | Audited | 2026-03-11 | Golden: list `part` min 40 |
-| CAP004-I | Inline | Resource return projection (inline) | Exercise specific CQL behavior with inline data bundle mode. | PASS only | `bench/scenarios/tpcqf/CAP004-I/` | Audited | 2026-03-11 | Golden: list `part` min 40 |
-| CAP005-P | Preload | Tuple populated from another define (preload) | Exercise specific CQL behavior with preloaded resident data + restart mode. | PASS only | `bench/scenarios/tpcqf/CAP005-P/` | Audited | 2026-03-11 | Golden: `round(total_count*selectivity)` |
-| CAP005-I | Inline | Tuple populated from another define (inline) | Exercise specific CQL behavior with inline data bundle mode. | PASS only | `bench/scenarios/tpcqf/CAP005-I/` | Audited | 2026-03-11 | Golden: `round(total_count*selectivity)` |
-| CAP006-P | Preload | Retrieve with with-clause join (preload) | Exercise specific CQL behavior with preloaded resident data + restart mode. | PASS only | `bench/scenarios/tpcqf/CAP006-P/` | Audited | 2026-03-11 | Golden: 8; local mutator (no nomatch linked obs) |
-| CAP006-I | Inline | Retrieve with with-clause join (inline) | Exercise specific CQL behavior with inline data bundle mode. | PASS only | `bench/scenarios/tpcqf/CAP006-I/` | Audited | 2026-03-11 | Golden: 8; local mutator |
-| CAP007-P | Preload | Retrieve with without-clause join (preload) | Exercise specific CQL behavior with preloaded resident data + restart mode. | PASS only | `bench/scenarios/tpcqf/CAP007-P/` | Audited | 2026-03-11 | Golden: `round(total_count*selectivity)` |
-| CAP007-I | Inline | Retrieve with without-clause join (inline) | Exercise specific CQL behavior with inline data bundle mode. | PASS only | `bench/scenarios/tpcqf/CAP007-I/` | Audited | 2026-03-11 | Golden: `round(total_count*selectivity)` |
-| CAP008-P | Preload | Query with sort (preload) | Exercise specific CQL behavior with preloaded resident data + restart mode. | PASS only | `bench/scenarios/tpcqf/CAP008-P/` | Audited | 2026-03-11 | Golden: 40 parts; sort by id; regex order |
-| CAP008-I | Inline | Query with sort (inline) | Exercise specific CQL behavior with inline data bundle mode. | PASS only | `bench/scenarios/tpcqf/CAP008-I/` | Audited | 2026-03-11 | Golden: 40 parts; sort by id; regex order |
-| CAP009-P | Preload | Complex predicate with function calls (preload) | Exercise specific CQL behavior with preloaded resident data + restart mode. | PASS only | `bench/scenarios/tpcqf/CAP009-P/` | Audited | 2026-03-11 | Golden: `round(total_count*selectivity)` |
-| CAP009-I | Inline | Complex predicate with function calls (inline) | Exercise specific CQL behavior with inline data bundle mode. | PASS only | `bench/scenarios/tpcqf/CAP009-I/` | Audited | 2026-03-11 | Golden: `round(total_count*selectivity)` |
-| CAP010-P | Preload | Many returned results with exists (preload) | Exercise specific CQL behavior with preloaded resident data + restart mode. | PASS only | `bench/scenarios/tpcqf/CAP010-P/` | Audited | 2026-03-11 | Golden: `valueBoolean` true; selectivity 0.5 |
-| CAP010-I | Inline | Many returned results with exists (inline) | Exercise specific CQL behavior with inline data bundle mode. | PASS only | `bench/scenarios/tpcqf/CAP010-I/` | Audited | 2026-03-11 | Golden: `valueBoolean` true; selectivity 0.5 |
-| CAP011-P | Preload | Let expression (preload) | Exercise specific CQL behavior with preloaded resident data + restart mode. | PASS only | `bench/scenarios/tpcqf/CAP011-P/` | Audited | 2026-03-11 | Golden: `total_count - null_id_count` (38) |
-| CAP011-I | Inline | Let expression (inline) | Exercise specific CQL behavior with inline data bundle mode. | PASS only | `bench/scenarios/tpcqf/CAP011-I/` | Audited | 2026-03-11 | Golden: `total_count - null_id_count` (38) |
+| Family | Name | Result | Bands | Delivery | Audit Status | Last Audit |
+|---|---|---|---|---|---|---|
+| CAP01 | Count retrieve all of one resource | count | — | `-P`, `-I` | Audited | 2026-03-11 |
+| CAP02 | Count filtered by ValueSet | count | L/M/H | `-P`, `-I` | Audited | 2026-03-11 |
+| CAP03 | Where-predicate count | count | L/M/H | `-P`, `-I` | Audited | 2026-03-11 |
+| CAP04 | Resource return projection (list) | list | L/M/H | `-P`, `-I` | Audited | 2026-03-11 |
+| CAP05 | Tuple populated from another define | count | — | `-P`, `-I` | Audited | 2026-03-11 |
+| CAP06 | Retrieve with `with`-clause join (semi-join) | count | — | `-P`, `-I` | Audited | 2026-03-11 |
+| CAP07 | Retrieve with `without`-clause join (anti-join) | count | — | `-P`, `-I` | Audited | 2026-03-11 |
+| CAP08 | Query with sort (list) | list | — | `-P`, `-I` | Audited | 2026-03-11 |
+| CAP09 | Compound predicate with function calls | count | — | `-P`, `-I` | Audited | 2026-03-11 |
+| CAP10 | Many returned results with `exists` | boolean | — | `-P`, `-I` | Audited | 2026-03-11 |
+| CAP11 | `let` expression over non-null ids | count | — | `-I` only | Audited | 2026-03-11 |
 
-## Optional Audit Checklist (per scenario)
+CAP11 is inline-only: its body carries an inline edge slot (a Condition with no
+`id`) that the resident corpus does not contain.
 
-- `scenario.cql` matches stated intent and expected behavior.
-- `expected.yaml` validates correctness beyond HTTP status where applicable.
-- For `-P` scenarios, preload/restart flow is configured and verified.
-- For `-I` scenarios, inline payload generation is configured and verified.
-- FAIL results are excluded from timing; PASS results include timing.
+## Optional Audit Checklist (per family)
+
+- The CQL in `cqf_bench/catalog.py` matches the stated intent.
+- The per-archetype expected answers in `archetype_expected()` are exact and are
+  re-derived independently by `tests/test_corpus_generation.py`.
+- Resident (`-P`) and inline (`-I`) deliveries both return the expected value.
+- FAIL results (wrong value or non-2xx) are excluded from timing; PASS results
+  include timing.

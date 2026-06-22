@@ -54,17 +54,16 @@ Core library and scripts (the generate → load → execute → report pipeline)
 - `bench/scenarios/tpcqf/CONF*/` — conformance (CONF) scenarios
 - `scripts/bootstrap_python_env.sh`
 
-> The earlier single-entry `scripts/run_benchmark.py --run-phase …` harness (with
-> a `--selectivity` knob) is superseded by the four scripts above; selectivity is
-> now a property of the shared corpus design, not a generation flag.
+> The four scripts above are the whole pipeline. The earlier single-entry
+> `run_benchmark.py` harness and its `--selectivity` knob have been removed —
+> selectivity is now a property of the shared corpus design, not a generation flag.
 
 ## Local Configuration Policy
 
-- Use tracked example files as templates:
+- Use the tracked example file as a template:
   - `bench/config/engines.example.yaml` -> `bench/config/local.engines.yaml`
-  - `docker-compose.override.yml.example` -> `docker-compose.override.yml`
 - Keep local values in local files only.
-- `bench/config/local.engines.yaml` and `docker-compose.override.yml` are gitignored.
+- `bench/config/local.engines.yaml` is gitignored.
 - Localhost endpoints in example files are intentional and supported for local development.
 
 ## Config Files
@@ -73,8 +72,6 @@ Core library and scripts (the generate → load → execute → report pipeline)
 |---|---|---|
 | `bench/config/engines.example.yaml` | Yes | Template engine config with localhost-friendly defaults. |
 | `bench/config/local.engines.yaml` | No (gitignored) | Local engine config used for actual runs. |
-| `docker-compose.override.yml.example` | Yes | Template Docker override with placeholders only. |
-| `docker-compose.override.yml` | No (gitignored) | Local Docker override with environment-specific values. |
 
 ## Reporting
 

@@ -1,5 +1,10 @@
 # Example engine config (template).
 #
+# Engines are plain `base_url`s — the pipeline scripts (generate / load /
+# execute / report) do NO Docker or container management. Start each engine
+# however you like (the `docker run` snippets below, or your own orchestration),
+# then point these entries at the running endpoint (local or remote).
+#
 # This template lists the two engines CQF Bench documents with concrete setup:
 # - hapi-cqf-ruler-local — public Docker image (Alphora CQF Ruler); default
 #   for GETTING_STARTED and smoke runs.
@@ -10,6 +15,19 @@
 # a block (often with `adapter: generic-cqf`); see docs under "Add an engine".
 #
 # Copy to bench/config/local.engines.yaml and edit for your environment.
+#
+# Start CQF Ruler (health: http://localhost:8081/fhir/metadata):
+#   docker run -d --name hapi-cqf-ruler -p 8081:8080 \
+#     -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest
+#
+# Start Mercury — the env vars are REQUIRED (bulk-ingest pack, bounded RSS,
+# fast durable ingest); without them ingest returns 403 or the container OOMs:
+#   docker run -d --name mercury-cqf-bench -p 8080:8080 \
+#     -e MERCURY_PACKS=interoperability \
+#     -e MERCURY_INTEROPERABILITY_PACK_ENABLED=true \
+#     -e MALLOC_ARENA_MAX=2 \
+#     -e MERCURY_ROCKS_DISABLE_WAL=true \
+#     mercury-cqf-bench:latest
 engines:
 - name: hapi-cqf-ruler-local
   adapter: hapi-cqf-ruler
@@ -18,23 +36,6 @@ engines:
   data_base_path: /fhir
   fhir_base_path: /fhir
   headers: {}
-  capabilities:
-  - resident_data_load
-  - resident_execute
-  - system_cql
-  - inline_bundle_execute
-  docker:
-    enabled: true
-    image: alphora/cqf-ruler:latest
-    container_name: hapi-cqf-ruler
-    host_port: 8081
-    container_port: 8080
-    cpus: 4.0
-    mem_limit: 8g
-    cpuset: "0-3"
-    env:
-      hapi.fhir.cql_enabled: 'true'
-    health_path: /fhir/metadata
 - name: mercury-local
   adapter: mercury-cqf
   base_url: http://localhost:8080
@@ -42,35 +43,6 @@ engines:
   data_base_path: /api
   fhir_base_path: /fhir
   headers: {}
-  capabilities:
-  - inline_bundle_execute
-  - resident_data_load
-  - resident_execute
-  - system_cql
-  - library_write_once_execute_many
   disabled: true
   disabled_reason: Requires a local/private Mercury benchmark image (mercury-cqf-bench:latest);
     not publicly pullable.
-  docker:
-    enabled: true
-    image: mercury-cqf-bench:latest
-    local_image_only: true
-    pull_on_bootstrap: false
-    container_name: mercury-cqf-bench
-    host_port: 8080
-    container_port: 8080
-    cpus: 4.0
-    mem_limit: 8g
-    cpuset: "0-3"
-    env:
-      # bulk ingest (/api/ingest-stream, /api/ingest-jobs, /fhir/$import) needs the
-      # interoperability pack; without it those endpoints return 403.
-      MERCURY_PACKS: interoperability
-      MERCURY_INTEROPERABILITY_PACK_ENABLED: 'true'
-      # Cap glibc malloc arenas: without this, ingest-heavy RSS balloons (per-thread
-      # arena retention) and OOMs the container even though logical memory is bounded.
-      MALLOC_ARENA_MAX: '2'
-      # Skip the write-ahead log during bulk ingest (faster writes); ingest jobs
-      # flush() at completion, so data stays durable at job granularity.
-      MERCURY_ROCKS_DISABLE_WAL: 'true'
-    health_path: /cqf/metadata

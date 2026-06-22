@@ -24,19 +24,19 @@ first.
 
 ## Step 1 — Confirm the engine is healthy
 
+The pipeline scripts do no Docker management — you start the engine yourself and
+point the engine config at it. Health-check the running endpoint:
+
 ```bash
-python scripts/manage_engines.py health \
-  --engines bench/config/local.engines.yaml \
-  --engine hapi-cqf-ruler-local
+curl http://localhost:8081/fhir/metadata
 ```
 
-Expect HTTP `200` from the engine's `health_path`
-(`http://localhost:8081/fhir/metadata`). If it isn't up:
+Expect HTTP `200` from `http://localhost:8081/fhir/metadata`. If it isn't up,
+start the container (JVM startup takes ~1-2 min):
 
 ```bash
-python scripts/manage_engines.py bootstrap \
-  --engines bench/config/local.engines.yaml \
-  --engine hapi-cqf-ruler-local
+docker run -d --name hapi-cqf-ruler -p 8081:8080 \
+  -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest
 ```
 
 ## Step 2 — Validate the suite

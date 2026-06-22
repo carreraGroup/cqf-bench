@@ -21,9 +21,8 @@ In `bench/config/engines.example.yaml` the engine is named
 | `cqf_base_path` | `/cqf` |
 | `fhir_base_path` | `/fhir` |
 | `data_base_path` | `/api` |
-| Docker image | `mercury-cqf-bench:latest` |
+| Docker image | `mercury-cqf-bench:latest` (local build) |
 | Host port | `8080` → container `8080` |
-| Suggested local fairness caps | `cpus: 4.0`, `mem_limit: 8g`, `cpuset: "0-3"` |
 | Health check | `GET http://localhost:8080/cqf/metadata` |
 
 Copy the template:
@@ -34,35 +33,33 @@ cp bench/config/engines.example.yaml bench/config/local.engines.yaml
 
 ## Start the server
 
-From repo root:
+The pipeline scripts do no Docker management — start the container yourself, then
+point the engine config at it. Mercury uses a local image, and the environment
+variables below are **required** (without them ingest returns 403 or the
+container OOMs):
 
 ```bash
-python scripts/manage_engines.py bootstrap \
-  --engines bench/config/local.engines.yaml \
-  --engine mercury-local
+docker run -d --name mercury-cqf-bench -p 8080:8080 \
+  -e MERCURY_PACKS=interoperability \
+  -e MERCURY_INTEROPERABILITY_PACK_ENABLED=true \
+  -e MALLOC_ARENA_MAX=2 \
+  -e MERCURY_ROCKS_DISABLE_WAL=true \
+  mercury-cqf-bench:latest
 ```
 
 Verify:
 
 ```bash
-python scripts/manage_engines.py health \
-  --engines bench/config/local.engines.yaml \
-  --engine mercury-local
+curl http://localhost:8080/cqf/metadata
 ```
 
-Expect HTTP `200` from `http://localhost:8080/cqf/metadata`.
+Expect HTTP `200` from `http://localhost:8080/cqf/metadata`. To stop and remove
+the container: `docker rm -f mercury-cqf-bench`.
 
-## Declared capabilities
+## Capability scenarios
 
-Template capabilities:
-
-- `resident_data_load`
-- `resident_execute`
-- `system_cql`
-- `inline_bundle_execute`
-
-That covers both preload (`CAP###-P`) and inline (`CAP###-I`) capability
-scenarios.
+The TPCQF suite exercises both preload (`CAP###-P`) and inline (`CAP###-I`)
+capability scenarios against Mercury.
 
 ## What the `mercury-cqf` adapter does
 

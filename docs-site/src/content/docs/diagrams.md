@@ -73,22 +73,23 @@ flowchart TB
 
 ## 3. Benchmark suite structure
 
-**What it shows:** how a suite decomposes into the two scenario classes and the
-files each scenario folder contains.
+**What it shows:** how the suite decomposes into the two scenario classes and where
+each is authored — CONF probes as folders, CAP families in code.
 
 ```mermaid
 flowchart TD
-  SUITE[suite.yaml<br/>suite_id • defaults • expected_http • scenario_ids]
+  SUITE[suite.yaml<br/>suite_id • defaults • CONF scenario_ids]
 
-  SUITE --> CONF[Type 1 — Conformance<br/>CONF###]
-  SUITE --> CAP[Type 2 — Capability + Performance<br/>CAP###-P / CAP###-I]
+  SUITE --> CONF[Conformance<br/>CONF###]
+  CAT[cqf_bench/catalog.py] --> CAP[Capability + Performance<br/>CAP### families]
 
-  CONF --> CFILES[scenario.yaml<br/>scenario.cql<br/>expected.yaml]
+  CONF --> CFILES[scenario folder<br/>scenario.yaml<br/>method • path • expected_http]
 
-  CAP --> PFILES[scenario.yaml<br/>scenario.cql<br/>data.yaml<br/>expected.yaml<br/>match.fsh<br/>variations.fsh<br/>mutator.yaml]
+  CAP --> BANDS[bands: L / M / H<br/>result-shaping families]
+  CAP --> GEN[generate.py materializes<br/>libraries • valuesets • expected • inline-data]
 
-  CAP --> P[-P Preload<br/>resident data]
-  CAP --> I[-I Inline<br/>data in request bundle]
+  CAP --> P[-P resident<br/>preloaded data]
+  CAP --> I[-I inline<br/>data in request bundle]
 ```
 
 ## 4. Result comparison flow

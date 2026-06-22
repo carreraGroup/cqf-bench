@@ -13,7 +13,7 @@ from a checkout of the repo.
 | --- | --- |
 | **Python 3.9+** | The scripts target 3.9+; CI runs on 3.11. |
 | **Git** | To clone the repository. |
-| **Docker** (recommended) | Used by `manage_engines.py` to run target engines locally. Optional if you point at remote endpoints. |
+| **Docker** (recommended) | Used to run target engines locally with `docker run`. Optional if you point at remote endpoints. |
 
 The only Python runtime dependency is **PyYAML**.
 
@@ -50,17 +50,12 @@ machine-specific values never get committed.
 ```bash
 # Engine configuration
 cp bench/config/engines.example.yaml bench/config/local.engines.yaml
-
-# Optional Docker overrides for local resource limits / images
-cp docker-compose.override.yml.example docker-compose.override.yml
 ```
 
 | File | Tracked | Purpose |
 | --- | --- | --- |
 | `bench/config/engines.example.yaml` | Yes | Template engine config with localhost-friendly defaults. |
 | `bench/config/local.engines.yaml` | No (gitignored) | Local engine config used for actual runs. |
-| `docker-compose.override.yml.example` | Yes | Template Docker override with placeholders only. |
-| `docker-compose.override.yml` | No (gitignored) | Local Docker override with environment-specific values. |
 
 See the [Configuration Reference](/cqf-bench/reference/configuration/) for the
 full schema of these files.
@@ -85,22 +80,21 @@ headers:
 
 ## 5. Stand up an engine
 
-The fastest path to a working engine is the open-source HAPI CQF Ruler image:
+The pipeline scripts do no Docker management — you start the engine yourself and
+point the engine config at the running endpoint. The fastest path to a working
+engine is the open-source HAPI CQF Ruler image:
 
 ```bash
-python scripts/manage_engines.py bootstrap \
-  --engines bench/config/local.engines.yaml \
-  --engine hapi-cqf-ruler-local
+docker run -d --name hapi-cqf-ruler -p 8081:8080 \
+  -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest
 
-python scripts/manage_engines.py health \
-  --engines bench/config/local.engines.yaml \
-  --engine hapi-cqf-ruler-local
+# health check (JVM startup ~1-2 min); expect HTTP 200
+curl http://localhost:8081/fhir/metadata
 ```
 
-The `manage_engines.py` actions — `pull`, `build`, `up`, `down`, `status`,
-`health`, and `bootstrap` — operate on engines whose `docker.enabled` is `true`.
-Engines pointed at remote endpoints (Docker disabled) are managed outside CQF
-Bench; you only need them to be reachable.
+Stop and remove the container with `docker rm -f hapi-cqf-ruler`. Engines
+pointed at remote endpoints are managed outside CQF Bench; you only need them to
+be reachable from where you run the scripts.
 
 ## 6. Verify your setup
 

@@ -24,7 +24,6 @@ In `bench/config/engines.example.yaml` the engine is named
 | `cqf_base_path` / `fhir_base_path` / `data_base_path` | `/fhir` |
 | Docker image | `alphora/cqf-ruler:latest` |
 | Host port | `8081` → container `8080` |
-| Suggested local fairness caps | `cpus: 4.0`, `mem_limit: 8g`, `cpuset: "0-3"` |
 | Health check | `GET http://localhost:8081/fhir/metadata` |
 
 Copy the template to your local config:
@@ -35,47 +34,34 @@ cp bench/config/engines.example.yaml bench/config/local.engines.yaml
 
 ## Start the server
 
-Requires Docker. From the repository root:
+Requires Docker. The pipeline scripts do no Docker management — start the
+container yourself, then point the engine config at it. From any shell:
 
 ```bash
-python scripts/manage_engines.py bootstrap \
-  --engines bench/config/local.engines.yaml \
-  --engine hapi-cqf-ruler-local
+docker run -d --name hapi-cqf-ruler -p 8081:8080 \
+  -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest
 ```
 
-`bootstrap` pulls the image (unless configured otherwise), starts the container,
-and probes `health_path`.
-
-Verify:
+Verify (JVM startup takes ~1-2 min):
 
 ```bash
-python scripts/manage_engines.py health \
-  --engines bench/config/local.engines.yaml \
-  --engine hapi-cqf-ruler-local
+curl http://localhost:8081/fhir/metadata
 ```
 
 Expect HTTP `200` from `http://localhost:8081/fhir/metadata`.
 
-Other useful actions:
+To stop and remove the container:
 
 ```bash
-python scripts/manage_engines.py status --engines bench/config/local.engines.yaml --engine hapi-cqf-ruler-local
-python scripts/manage_engines.py down   --engines bench/config/local.engines.yaml --engine hapi-cqf-ruler-local
+docker rm -f hapi-cqf-ruler
 ```
 
-## Declared capabilities
+## Capability scenarios
 
-The template enables:
-
-- `resident_data_load`
-- `resident_execute`
-- `system_cql`
-- `inline_bundle_execute`
-
-That covers preload (`CAP###-P`) and inline (`CAP###-I`) capability scenarios plus
-conformance operations the suite expects on a full CQF Ruler surface. If you run
-an older or trimmed image, remove capabilities you know are unsupported so
-skipped rows reflect reality.
+The TPCQF suite exercises preload (`CAP###-P`) and inline (`CAP###-I`) capability
+scenarios plus conformance operations the suite expects on a full CQF Ruler
+surface. Scenarios an image does not support are scored as `UNSUPPORTED` /
+`WARNING` rather than failed.
 
 ## What the `hapi-cqf-ruler` adapter does
 
@@ -131,28 +117,22 @@ the per-engine results files with `report.py`. See
 
 ## Container environment
 
-The template sets:
-
-```yaml
-env:
-  hapi.fhir.cql_enabled: 'true'
-```
-
-Adjust `docker.env` in your local file if your image documents additional
-variables. Pin the image tag (instead of `:latest`) when publishing reproducible
-results, and record the digest in your results bundle
+The HAPI image needs CQL enabled, which the `docker run` command above sets via
+`-e hapi.fhir.cql_enabled=true`. Add further `-e` flags if your image documents
+additional variables. Pin the image tag (instead of `:latest`) when publishing
+reproducible results, and record the digest in your results bundle
 ([Publish Results](/cqf-bench/guides/publish-results/)).
 
 For fair local comparisons, keep HAPI and Mercury on the same CPU and memory
-limits in `local.engines.yaml`; `manage_engines.py` now applies `cpus`,
-`mem_limit`, `mem_reservation`, and `cpuset` directly to `docker run`.
+limits by passing identical `--cpus`, `--memory`, and `--cpuset-cpus` flags to
+each `docker run`.
 
 ## Troubleshooting
 
 | Symptom | Things to check |
 | --- | --- |
-| `health FAILED` / connection refused | Container not running; port `8081` in use by another process. |
-| Many `not executed` | Missing capabilities in YAML vs what the image supports. |
+| Connection refused on `curl .../metadata` | Container not running; port `8081` in use by another process; JVM still starting (~1-2 min). |
+| Many `not executed` | Image does not support the operations those scenarios exercise. |
 | Conformance `UNSUPPORTED` / `WARNING` | Expected for unimplemented ops — compare across engines, not only HAPI. |
 | Capability `FAIL` with HTTP 200 | CQL correctness — see scenario `expected.yaml`, not adapter config. |
 | Pull errors | Registry access; try `docker pull alphora/cqf-ruler:latest` manually. |
@@ -184,15 +164,14 @@ For reproducible comparisons, record:
 
 ## Remote HAPI / non-Docker
 
-To benchmark a Ruler instance you do not start via `manage_engines.py`:
+To benchmark a Ruler instance running elsewhere:
 
 1. Copy the `hapi-cqf-ruler-local` block to a new `name`.
 2. Set `base_url` to your reachable host.
-3. Set `docker.enabled: false`.
-4. Keep `adapter: hapi-cqf-ruler` so request rewriting still applies.
+3. Keep `adapter: hapi-cqf-ruler` so request rewriting still applies.
 
-See also [Add an engine](/cqf-bench/guides/add-an-engine/) for headers, tokens,
-and capability tuning.
+See also [Add an engine](/cqf-bench/guides/add-an-engine/) for headers and
+tokens.
 
 ## Related
 

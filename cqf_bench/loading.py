@@ -66,7 +66,6 @@ class EngineConfig:
     data_base_path: str = "/fhir"
     cqf_base_path: str = "/fhir"
     headers: dict = field(default_factory=dict)
-    capabilities: list = field(default_factory=list)
     load: dict = field(default_factory=dict)
     disabled: bool = False
 
@@ -78,7 +77,7 @@ class EngineConfig:
             fhir_base_path=d.get("fhir_base_path", "/fhir"),
             data_base_path=d.get("data_base_path", d.get("fhir_base_path", "/fhir")),
             cqf_base_path=d.get("cqf_base_path", d.get("fhir_base_path", "/fhir")),
-            headers=d.get("headers", {}) or {}, capabilities=d.get("capabilities", []) or [],
+            headers=d.get("headers", {}) or {},
             load=d.get("load", {}) or {}, disabled=bool(d.get("disabled", False)),
         )
 

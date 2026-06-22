@@ -38,49 +38,50 @@ Maintainers: configure enforcement in
 
 ## Development setup
 
-Optional local Docker override:
-
-```bash
-cp docker-compose.override.yml.example docker-compose.override.yml
-```
-
 Local-only files (gitignored):
 
 - `bench/config/local.engines.yaml`
-- `docker-compose.override.yml`
 
 Environment variables for engine headers: see [`.env.example`](.env.example).
 
-## Adding a scenario (folder-based)
+## Adding a scenario
 
-Add a folder under `bench/scenarios/tpcqf/<SCENARIO_ID>/` with:
+There are two scenario kinds, authored in different places.
 
-- `scenario.yaml`
-- `scenario.cql` (when CQL is required)
-- `expected.yaml`
-- `data.yaml` (Type 2 only)
-- `match.fsh`, `variations.fsh`, `mutator.yaml` (Type 2 only)
+**Capability scenarios (`CAP###`)** are defined in code in `cqf_bench/catalog.py`.
+A CAP family pairs a CQL library with the **exact expected answer per archetype**,
+computed from the shared-corpus design rules. Add the family there, extend the
+expected-answer derivation, and confirm `tests/test_corpus_generation.py` still
+re-derives every expectation independently from the materialized bytes.
+`generate.py` materializes the libraries, ValueSets, `expected/<id>.yaml`, and
+inline-data templates from the catalog — there is no per-scenario data file,
+mutator, or `--selectivity` knob.
 
-Then list the ID in `bench/scenarios/tpcqf/suite.yaml` `scenario_ids`.
+**Conformance scenarios (`CONF###`)** are folder-based. Add a folder under
+`bench/scenarios/tpcqf/<CONF_ID>/` with a single `scenario.yaml`:
 
-Pre-generate setup payloads when useful:
-
-```bash
-scripts/generate_scenario_data.py \
-  --suite bench/scenarios/tpcqf/suite.yaml \
-  --out data/generated/scenario_payloads \
-  --scale 1000
+```yaml
+id: CONF0XX
+name: <intent>
+method: GET
+path: /<endpoint>
+expected_http:
+  success: [200, 201]
+  unsupported: [422]
+  warning: [400, 404, 405]
+  fail: [500, 501]
 ```
 
-Then set `input_bundle_path` or `input_bundle_dir` in scenario `data.yaml`.
+Then list the ID in `bench/scenarios/tpcqf/suite.yaml` `scenario_ids` and run
+`scripts/validate_scenarios.py --suite bench/scenarios/tpcqf/suite.yaml`.
 
 ## Style expectations
 
 - Keep scenario IDs stable and deterministic.
-- Prefer explicit `expected_http` and golden validators in `expected.yaml`.
-- Keep setup data deterministic and selectivity-driven where relevant.
-- Use `match.fsh` / `variations.fsh` as templates; use `mutator.yaml` for mix,
-  linked resources, and `fixed_templates` when the scenario needs them.
+- CAP correctness is a hard gate: a wrong count/boolean/list-length must FAIL,
+  never pass with timing credit. Keep the per-archetype expected answers exact.
+- Keep CONF `expected_http` buckets explicit (`success` / `unsupported` /
+  `warning` / `fail`).
 
 ## Documentation
 

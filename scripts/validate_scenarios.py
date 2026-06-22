@@ -1,4 +1,14 @@
 #!/usr/bin/env python
+"""Structurally validate the folder-based CONF conformance suite.
+
+CONF### probes are the only folder-based scenarios. Each lives in
+`bench/scenarios/tpcqf/<CONF_ID>/scenario.yaml` and is a single request
+classified by HTTP status. (Capability CAP### scenarios are defined in code in
+`cqf_bench/catalog.py` and materialized by `generate.py` — they are not folders.)
+
+This checks every id listed in `suite.yaml` has a well-formed `scenario.yaml`,
+and that no CONF folder is silently omitted from the suite.
+"""
 from __future__ import annotations
 
 import argparse
@@ -6,114 +16,59 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from config_io import load_config
+import yaml
 
-REQUIRED_SCENARIO_KEYS = {
-    "id",
-    "name",
-    "test_type",
-    "kind",
-    "method",
-    "path",
-    "required_capabilities",
-    "expected_http",
-    "expected_file",
-    "cql_file",
-}
+REQUIRED_KEYS = {"id", "name", "method", "path", "expected_http"}
+HTTP_METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
 
 
 def validate_http_policy(policy: Any, context: str, errors: list[str]) -> None:
     if not isinstance(policy, dict):
         errors.append(f"{context}: expected_http must be an object")
         return
-    success = policy.get("success")
-    unsupported = policy.get("unsupported")
-    warning = policy.get("warning")
-    if not isinstance(success, list) or not success:
+    if not isinstance(policy.get("success"), list) or not policy.get("success"):
         errors.append(f"{context}: expected_http.success must be a non-empty list")
-    if unsupported is not None and not isinstance(unsupported, list):
-        errors.append(f"{context}: expected_http.unsupported must be a list")
-    if warning is not None and not isinstance(warning, list):
-        errors.append(f"{context}: expected_http.warning must be a list")
+    for bucket in ("unsupported", "warning", "fail"):
+        val = policy.get(bucket)
+        if val is not None and not isinstance(val, list):
+            errors.append(f"{context}: expected_http.{bucket} must be a list")
 
 
 def validate_scenario_dir(base_dir: Path, scenario_id: str, errors: list[str]) -> None:
-    scenario_dir = base_dir / scenario_id
-    scenario_file = scenario_dir / "scenario.yaml"
+    scenario_file = base_dir / scenario_id / "scenario.yaml"
     if not scenario_file.exists():
         errors.append(f"{scenario_id}: missing scenario.yaml")
         return
+    scenario = yaml.safe_load(scenario_file.read_text()) or {}
 
-    scenario = load_config(scenario_file)
-    for key in REQUIRED_SCENARIO_KEYS:
+    for key in REQUIRED_KEYS:
         if key not in scenario:
             errors.append(f"{scenario_id}: missing required key '{key}' in scenario.yaml")
-
     if scenario.get("id") != scenario_id:
         errors.append(f"{scenario_id}: scenario.yaml id mismatch ({scenario.get('id')})")
-
-    validate_http_policy(scenario.get("expected_http"), f"{scenario_id}", errors)
-
-    test_type = str(scenario.get("test_type", "")).lower()
-
-    data_file = scenario.get("data_file")
-    if test_type == "capability":
-        if not isinstance(data_file, str):
-            errors.append(f"{scenario_id}: capability scenario must define data_file")
-        else:
-            p = scenario_dir / data_file
-            if not p.exists():
-                errors.append(f"{scenario_id}: missing {data_file}")
-            else:
-                data_cfg = load_config(p)
-                setup = data_cfg.get("setup")
-                main = data_cfg.get("main")
-                if isinstance(setup, dict):
-                    gen = setup.get("generator")
-                    if isinstance(gen, dict) and str(gen.get("type", "")) == "fsh_mutation":
-                        for key in ("match_fsh", "variations_fsh", "mutator_file"):
-                            val = gen.get(key)
-                            if not isinstance(val, str) or not (scenario_dir / val).exists():
-                                errors.append(f"{scenario_id}: setup.generator.{key} missing or file not found")
-                if isinstance(main, dict) and str(main.get("mode", "")) == "inline":
-                    assembly_file = main.get("assembly_file")
-                    if not isinstance(assembly_file, str):
-                        errors.append(f"{scenario_id}: inline scenario must define main.assembly_file")
-                    elif not (scenario_dir / assembly_file).exists():
-                        errors.append(f"{scenario_id}: missing {assembly_file}")
-
-    expected_file = scenario.get("expected_file")
-    if isinstance(expected_file, str):
-        p = scenario_dir / expected_file
-        if not p.exists():
-            errors.append(f"{scenario_id}: missing {expected_file}")
-        else:
-            expected = load_config(p)
-            validators = expected.get("validators")
-            if validators is not None and not isinstance(validators, list):
-                errors.append(f"{scenario_id}: expected validators must be a list")
-
-    cql_file = scenario.get("cql_file")
-    if isinstance(cql_file, str):
-        p = scenario_dir / cql_file
-        if not p.exists():
-            errors.append(f"{scenario_id}: missing {cql_file}")
+    if str(scenario.get("method", "")).upper() not in HTTP_METHODS:
+        errors.append(f"{scenario_id}: method must be one of {sorted(HTTP_METHODS)}")
+    if not str(scenario.get("path", "")).startswith("/"):
+        errors.append(f"{scenario_id}: path must start with '/'")
+    for opt in ("query", "payload"):
+        if opt in scenario and not isinstance(scenario[opt], dict):
+            errors.append(f"{scenario_id}: {opt} must be an object")
+    validate_http_policy(scenario.get("expected_http"), scenario_id, errors)
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Validate folder-based scenario suite")
+    parser = argparse.ArgumentParser(description="Validate folder-based CONF conformance suite")
     parser.add_argument("--suite", type=Path, default=Path("bench/scenarios/tpcqf/suite.yaml"))
     args = parser.parse_args()
 
     suite_file = args.suite
     if suite_file.is_dir():
         suite_file = suite_file / "suite.yaml"
-
     if not suite_file.exists():
         print(f"Suite file not found: {suite_file}")
         return 2
 
-    suite = load_config(suite_file)
+    suite = yaml.safe_load(suite_file.read_text()) or {}
     scenario_ids = suite.get("scenario_ids")
     if not isinstance(scenario_ids, list) or not scenario_ids:
         print(f"Invalid suite file {suite_file}: scenario_ids must be a non-empty list")
@@ -121,11 +76,10 @@ def main() -> int:
 
     base_dir = suite_file.parent
     errors: list[str] = []
-    validate_http_policy(suite.get("expected_http"), "suite", errors)
     for sid in scenario_ids:
         validate_scenario_dir(base_dir, str(sid), errors)
 
-    # Ensure no orphan scenario folders are silently ignored.
+    # Ensure no scenario folder is silently omitted from the suite.
     listed = {str(x) for x in scenario_ids}
     for child in base_dir.iterdir():
         if child.is_dir() and (child / "scenario.yaml").exists() and child.name not in listed:
@@ -137,7 +91,7 @@ def main() -> int:
             print(f"- {e}")
         return 1
 
-    print(f"Scenario validation OK: {len(scenario_ids)} scenarios in {suite_file}")
+    print(f"Scenario validation OK: {len(scenario_ids)} CONF scenarios in {suite_file}")
     return 0
 
 

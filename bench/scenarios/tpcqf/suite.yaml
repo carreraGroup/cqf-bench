@@ -1,26 +1,9 @@
 suite_id: TPCQF
-description: CQF benchmark split into conformance (CONF###) and capability+performance
-  (CAP###-P/I).
-defaults:
-  timeout_seconds: 30
-  concurrency: 16
-  warmup_requests: 1
-  requests_per_patient: 1
-  selectivity: 0.2
-expected_http:
-  success:
-  - 200
-  - 201
-  unsupported:
-  - 400
-  - 404
-  - 405
-  - 409
-  - 410
-  - 415
-  - 422
-  - 501
-  fail: []
+description: >-
+  CQF conformance-probe suite (CONF###). Each probe issues one request and is
+  classified by HTTP status into success / unsupported / warning / fail.
+  Capability+performance scenarios (CAP###) are defined in code in
+  cqf_bench/catalog.py and materialized by generate.py — they are not listed here.
 scenario_ids:
 - CONF001
 - CONF002
@@ -62,25 +45,3 @@ scenario_ids:
 - CONF061
 - CONF062
 - CONF063
-- CAP001-P
-- CAP001-I
-- CAP002-P
-- CAP002-I
-- CAP003-P
-- CAP003-I
-- CAP004-P
-- CAP004-I
-- CAP005-P
-- CAP005-I
-- CAP006-P
-- CAP006-I
-- CAP007-P
-- CAP007-I
-- CAP008-P
-- CAP008-I
-- CAP009-P
-- CAP009-I
-- CAP010-P
-- CAP010-I
-- CAP011-P
-- CAP011-I
