@@ -18,8 +18,7 @@ cd cqf-bench
 cp bench/config/engines.example.yaml bench/config/local.engines.yaml
 
 # 1) Start the reference engine (HAPI CQF Ruler) and wait for health
-docker run -d --name hapi-cqf-ruler -p 8081:8080 \
-  -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest
+docker compose up -d hapi-cqf-ruler
 #   wait until http://localhost:8081/fhir/metadata returns HTTP 200 (JVM startup)
 
 # 2) Python environment
@@ -58,19 +57,25 @@ cp bench/config/engines.example.yaml bench/config/local.engines.yaml
 ```
 
 `bench/config/local.engines.yaml` is local-only and gitignored. Engines are
-plain `base_url`s (local or remote) — the pipeline scripts do **no** Docker
-management, so you start/stop engines however you like (the `docker run` above,
-or your own orchestration).
+plain `base_url`s (local or remote) — the pipeline scripts do **no** container
+management. The tracked `compose.yaml` is a convenience for standing the
+documented engines up locally; you can equally point at a remote endpoint or
+start engines any other way (e.g. `docker run`).
 
-## 1) Stand up CQF Ruler (Docker)
+## 1) Stand up CQF Ruler (Compose)
 
 ```bash
-docker run -d --name hapi-cqf-ruler -p 8081:8080 \
-  -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest
+docker compose up -d hapi-cqf-ruler
 ```
 
 Wait for `http://localhost:8081/fhir/metadata` to return HTTP `200` (HAPI's JVM
-startup takes a minute or two).
+startup takes a minute or two). Stop it later with `docker compose down`.
+
+> Prefer not to use Compose? The equivalent direct command is:
+> ```bash
+> docker run -d --name hapi-cqf-ruler -p 8081:8080 \
+>   -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest
+> ```
 
 ## 2) Bootstrap Python environment
 

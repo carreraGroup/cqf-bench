@@ -27,12 +27,12 @@ runs.
 ## 2. Stand up HAPI CQF Ruler
 
 The pipeline scripts do no Docker management — you start the engine yourself and
-point the engine config at the running endpoint. From any shell, start the
-HAPI CQF Ruler container:
+point the engine config at the running endpoint. The repo ships a tracked
+`compose.yaml`, which is the recommended way to start the documented engines.
+From the repo root:
 
 ```bash
-docker run -d --name hapi-cqf-ruler -p 8081:8080 \
-  -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest
+docker compose up -d hapi-cqf-ruler          # start CQF Ruler
 ```
 
 Then health-check it (JVM startup takes ~1-2 min):
@@ -42,7 +42,14 @@ curl http://localhost:8081/fhir/metadata
 ```
 
 A healthy engine returns HTTP `200` from `http://localhost:8081/fhir/metadata`.
-To stop and remove the container later: `docker rm -f hapi-cqf-ruler`.
+To stop and remove the engines later: `docker compose down`.
+
+Alternatively, with `docker run`:
+
+```bash
+docker run -d --name hapi-cqf-ruler -p 8081:8080 \
+  -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest
+```
 
 ## 3. Bootstrap the Python environment
 

@@ -1,0 +1,10 @@
+# Optional local-only Compose overrides.
+# Copy to compose.override.yaml (gitignored) — Docker auto-merges it on top of
+# compose.yaml. Use it to build the Mercury benchmark image from a local Mercury
+# checkout instead of relying on a prebuilt `mercury-cqf-bench:latest`.
+services:
+  mercury-cqf-bench:
+    build:
+      context: <path-to-mercury-repo>
+      dockerfile: <path-to-dockerfile>
+    image: mercury-cqf-bench:latest

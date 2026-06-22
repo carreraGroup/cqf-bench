@@ -165,11 +165,13 @@ any `run_benchmark.py`-era code, config, scenario format, or doc in the tree.
   no `config_io` dependency.
 - **Config:** the `docker:` block and `capabilities:` list were removed from the
   engine config and from `EngineConfig` (`cqf_bench/loading.py`); `capabilities`
-  was dead (never read for gating). The required Mercury env now lives in the
-  `docker run` snippets in the config comments + docs. The harness-side container
-  orchestration is gone too: deleted `docker-compose.cqf-bench.yml`,
-  `docker-compose.override.yml.example`, and the related `.gitignore` entry —
-  engines are started with plain `docker run`.
+  was dead (never read for gating). The pipeline scripts do no container
+  management. A modern, slimmed `compose.yaml` (replacing the old
+  `docker-compose.cqf-bench.yml`) is the recommended way to start the two
+  documented engines locally — `hapi-cqf-ruler` by default and `mercury-cqf-bench`
+  behind a `mercury` profile (local-only image), with Mercury's required env
+  (interoperability pack, `MALLOC_ARENA_MAX`, WAL-disable) baked in. `docker run`
+  remains a documented alternative; engines can equally be remote endpoints.
 - **Docs:** README, GETTING_STARTED, CONTRIBUTING, `BENCHMARK_TESTS.md`,
   `catalog.md` (now keyed to the `catalog.py` CAP families, not deleted folders),
   the docs-site (concepts, guides, engines, reference incl. a full
@@ -184,20 +186,23 @@ any `run_benchmark.py`-era code, config, scenario format, or doc in the tree.
 - CI (`.github/workflows/ci.yml`) is unchanged and still green: `compileall`,
   `validate_scenarios.py` (40 CONF), and `unittest discover` all pass.
 
-> Note on lost capability: the old golden-validation harness also exercised
-> Measure `$evaluate-measure` and data-requirements flows that the new pipeline
-> does not yet replace (see §6.1). Those were removed with the legacy code.
+> Measure `$evaluate-measure`, `$care-gaps`, `$collect-data`, `$submit-data`, and
+> `$data-requirements` (across Library / Measure / PlanDefinition) remain covered
+> as **CONF conformance probes** (14 Measure + the data-requirements families).
+> They are intentionally *not* CAP scenarios — CAP exercises capability and
+> performance against the corpus; these operations only need wire-level
+> conformance, which CONF provides.
 
 ---
 
 ## 6. Known limitations / recommended follow-ups
 
-1. **Measure / data-requirements coverage** — the deleted harness exercised
-   `$evaluate-measure` and data-requirements; the shared-corpus pipeline does not
-   yet have an equivalent family. Re-add as new CAP families in `catalog.py` when
-   needed.
-2. **Population / measure family** — the design supports a patient-level
-   `$evaluate-measure` family; not yet authored (deferred in
+1. **Measure / data-requirements** — covered as CONF conformance probes (not a
+   gap). Deliberately not CAP: these operations are exercised for wire-level
+   conformance, not corpus-backed capability/performance.
+2. **Population / measure CAP family (optional)** — if a future need arises to
+   *performance*-test `$evaluate-measure` against the corpus (not just conform to
+   it), the design supports a patient-level family; not authored (deferred in
    `docs/DESIGN_CORPUS_AND_TESTS.md` §5).
 3. **HAPI library cache** — CQF Ruler caches compiled ELM in memory; changing CQL
    at the same version requires a *fresh* engine (re-PUT/DELETE don't invalidate).

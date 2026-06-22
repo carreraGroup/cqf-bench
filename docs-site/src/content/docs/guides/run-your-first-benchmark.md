@@ -32,7 +32,14 @@ curl http://localhost:8081/fhir/metadata
 ```
 
 Expect HTTP `200` from `http://localhost:8081/fhir/metadata`. If it isn't up,
-start the container (JVM startup takes ~1-2 min):
+start it with the tracked `compose.yaml` from the repo root (JVM startup takes
+~1-2 min):
+
+```bash
+docker compose up -d hapi-cqf-ruler
+```
+
+Alternatively, with `docker run`:
 
 ```bash
 docker run -d --name hapi-cqf-ruler -p 8081:8080 \

@@ -45,27 +45,42 @@ selection.
 ## 2. Bring the engines up
 
 The pipeline scripts do no Docker management — start each engine yourself, then
-point its config block at the running endpoint:
+point its config block at the running endpoint. The recommended way is the
+tracked `compose.yaml`. From the repo root:
 
 ```bash
-docker run -d --name hapi-cqf-ruler -p 8081:8080 \
-  -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest
+docker compose up -d hapi-cqf-ruler           # start CQF Ruler
 
-# Optional second engine — enable mercury-local in YAML first, then start it
-# (the env vars are required; see Engine guides → Mercury):
-# docker run -d --name mercury-cqf-bench -p 8080:8080 \
-#   -e MERCURY_PACKS=interoperability \
-#   -e MERCURY_INTEROPERABILITY_PACK_ENABLED=true \
-#   -e MALLOC_ARENA_MAX=2 \
-#   -e MERCURY_ROCKS_DISABLE_WAL=true \
-#   mercury-cqf-bench:latest
+# Optional second engine — Mercury is behind the `mercury` Compose profile (not
+# started by default) and uses a local-only image. Enable mercury-local in YAML
+# first, then bring it up (this also starts CQF Ruler):
+docker compose --profile mercury up -d        # also start Mercury (local image)
 ```
+
+The required Mercury env vars are baked into `compose.yaml`; build
+`mercury-cqf-bench:latest` yourself, or set a build context in
+`compose.override.yaml` (template: `compose.override.yaml.example`). Stop
+everything with `docker compose down`.
 
 Health-check each one (expect HTTP `200`):
 
 ```bash
 curl http://localhost:8081/fhir/metadata
 # curl http://localhost:8080/cqf/metadata
+```
+
+Alternatively, with `docker run`:
+
+```bash
+docker run -d --name hapi-cqf-ruler -p 8081:8080 \
+  -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest
+
+# docker run -d --name mercury-cqf-bench -p 8080:8080 \
+#   -e MERCURY_PACKS=interoperability \
+#   -e MERCURY_INTEROPERABILITY_PACK_ENABLED=true \
+#   -e MALLOC_ARENA_MAX=2 \
+#   -e MERCURY_ROCKS_DISABLE_WAL=true \
+#   mercury-cqf-bench:latest
 ```
 
 ## 3. Use identical, fair inputs
@@ -86,8 +101,9 @@ engines, not the inputs.
 ### Fairness considerations
 
 - **Resource limits** — if you compare local containers, give them equal CPU and
-  memory by passing identical `--cpus`, `--memory`, and `--cpuset-cpus` flags to
-  each `docker run`.
+  memory. The `compose.yaml` fairness caps (cpu/memory limits) are set per
+  service so numbers are comparable; if you use `docker run` instead, pass
+  identical `--cpus`, `--memory`, and `--cpuset-cpus` flags to each container.
 - **Warmup** — the suite issues warmup requests before timing; keep
   `warmup_requests` consistent.
 

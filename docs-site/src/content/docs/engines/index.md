@@ -45,10 +45,11 @@ Walkthrough: **[Add an engine](/cqf-bench/guides/add-an-engine/)**.
 # Copy template config
 cp bench/config/engines.example.yaml bench/config/local.engines.yaml
 
-# Start a documented engine yourself (example: HAPI CQF Ruler), then point
-# the engine config at it
-docker run -d --name hapi-cqf-ruler -p 8081:8080 \
-  -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest
+# Start a documented engine yourself (example: HAPI CQF Ruler) via the tracked
+# compose.yaml, then point the engine config at it
+docker compose up -d hapi-cqf-ruler
+# (alternatively: docker run -d --name hapi-cqf-ruler -p 8081:8080 \
+#   -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest)
 
 # Generate the shared corpus, load it, then execute against one engine
 python scripts/generate.py --out corpus/ --scale 100

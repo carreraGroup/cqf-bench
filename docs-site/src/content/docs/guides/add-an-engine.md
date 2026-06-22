@@ -68,7 +68,9 @@ CQF Bench only issues HTTP requests — you are responsible for the engine's
 lifecycle and resource limits, whether it runs locally or remotely.
 
 **Local Docker** — start your own container, then point the engine block's
-`base_url` at it. For example:
+`base_url` at it. The documented engines (HAPI CQF Ruler, Mercury) start via the
+tracked `compose.yaml` (`docker compose up -d hapi-cqf-ruler`,
+`docker compose --profile mercury up -d`). For a custom image you run directly:
 
 ```bash
 docker run -d --name my-cqf-bench -p 8083:8080 your-org/your-cqf-image:tag

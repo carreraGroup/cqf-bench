@@ -77,22 +77,29 @@ Optional, per engine. Inferred from the adapter when omitted.
 
 ### Starting the documented engines
 
-The pipeline never starts engines; use raw `docker run`:
+The pipeline never starts engines. The tracked `compose.yaml` is the convenient
+way to stand the documented engines up locally:
 
 ```bash
-# CQF Ruler — health: http://localhost:8081/fhir/metadata
+docker compose up -d hapi-cqf-ruler        # CQF Ruler (public image)
+docker compose --profile mercury up -d      # also start Mercury (local image)
+docker compose down                         # stop everything
+# health: curl http://localhost:8081/fhir/metadata  (Ruler)
+#         curl http://localhost:8080/cqf/metadata    (Mercury)
+```
+
+Mercury sits behind the `mercury` profile because its image is local-only — build
+`mercury-cqf-bench:latest` yourself (or set a build context in
+`compose.override.yaml`, see `compose.override.yaml.example`). The Compose file
+bakes in the **required** Mercury env (`MERCURY_PACKS=interoperability`,
+`MALLOC_ARENA_MAX=2`, `MERCURY_ROCKS_DISABLE_WAL=true`); without it ingest returns
+403 or the container OOMs.
+
+Or start engines any other way and just point `base_url` at them — e.g. directly:
+
+```bash
 docker run -d --name hapi-cqf-ruler -p 8081:8080 \
   -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest
-
-# Mercury — env vars are REQUIRED (bulk-ingest pack, bounded RSS, fast durable
-# ingest); without them ingest returns 403 or the container OOMs.
-# Health: http://localhost:8080/cqf/metadata
-docker run -d --name mercury-cqf-bench -p 8080:8080 \
-  -e MERCURY_PACKS=interoperability \
-  -e MERCURY_INTEROPERABILITY_PACK_ENABLED=true \
-  -e MALLOC_ARENA_MAX=2 \
-  -e MERCURY_ROCKS_DISABLE_WAL=true \
-  mercury-cqf-bench:latest
 ```
 
 ## Secrets via environment variables

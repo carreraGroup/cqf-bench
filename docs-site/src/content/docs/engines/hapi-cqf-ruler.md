@@ -35,11 +35,12 @@ cp bench/config/engines.example.yaml bench/config/local.engines.yaml
 ## Start the server
 
 Requires Docker. The pipeline scripts do no Docker management — start the
-container yourself, then point the engine config at it. From any shell:
+engine yourself, then point the engine config at it. The recommended way is the
+tracked `compose.yaml`, which bakes in the CQL-enabled env and fairness caps.
+From the repo root:
 
 ```bash
-docker run -d --name hapi-cqf-ruler -p 8081:8080 \
-  -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest
+docker compose up -d hapi-cqf-ruler
 ```
 
 Verify (JVM startup takes ~1-2 min):
@@ -50,10 +51,17 @@ curl http://localhost:8081/fhir/metadata
 
 Expect HTTP `200` from `http://localhost:8081/fhir/metadata`.
 
-To stop and remove the container:
+To stop and remove the engines:
 
 ```bash
-docker rm -f hapi-cqf-ruler
+docker compose down
+```
+
+Alternatively, with `docker run`:
+
+```bash
+docker run -d --name hapi-cqf-ruler -p 8081:8080 \
+  -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest
 ```
 
 ## Capability scenarios
@@ -117,15 +125,17 @@ the per-engine results files with `report.py`. See
 
 ## Container environment
 
-The HAPI image needs CQL enabled, which the `docker run` command above sets via
-`-e hapi.fhir.cql_enabled=true`. Add further `-e` flags if your image documents
+The HAPI image needs CQL enabled, which `compose.yaml` sets via
+`hapi.fhir.cql_enabled=true` (the same as `-e hapi.fhir.cql_enabled=true` on the
+`docker run` alternative). Add further env vars if your image documents
 additional variables. Pin the image tag (instead of `:latest`) when publishing
 reproducible results, and record the digest in your results bundle
 ([Publish Results](/cqf-bench/guides/publish-results/)).
 
 For fair local comparisons, keep HAPI and Mercury on the same CPU and memory
-limits by passing identical `--cpus`, `--memory`, and `--cpuset-cpus` flags to
-each `docker run`.
+limits. The `compose.yaml` fairness caps (cpu/memory limits) are set per service
+so numbers are comparable; if you use `docker run` instead, pass identical
+`--cpus`, `--memory`, and `--cpuset-cpus` flags to each container.
 
 ## Troubleshooting
 

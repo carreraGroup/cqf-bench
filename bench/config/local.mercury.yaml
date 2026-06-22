@@ -1,12 +1,8 @@
-# Mercury-only engine config. Engines are plain base_urls — no Docker management
-# here. Start Mercury yourself; the env vars are REQUIRED (bulk-ingest pack,
-# bounded RSS, fast durable ingest), or ingest returns 403 / the container OOMs:
-#   docker run -d --name mercury-cqf-bench -p 8080:8080 \
-#     -e MERCURY_PACKS=interoperability \
-#     -e MERCURY_INTEROPERABILITY_PACK_ENABLED=true \
-#     -e MALLOC_ARENA_MAX=2 \
-#     -e MERCURY_ROCKS_DISABLE_WAL=true \
-#     mercury-cqf-bench:latest
+# Mercury-only engine config. Engines are plain base_urls — no container
+# management here. Start Mercury with the tracked compose.yaml (it bakes in the
+# REQUIRED env: interoperability pack, bounded RSS, fast durable ingest — without
+# them ingest returns 403 / the container OOMs):
+#   docker compose --profile mercury up -d mercury-cqf-bench
 # Health: http://localhost:8080/cqf/metadata
 engines:
 - name: mercury-local

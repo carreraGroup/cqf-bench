@@ -33,10 +33,33 @@ cp bench/config/engines.example.yaml bench/config/local.engines.yaml
 
 ## Start the server
 
-The pipeline scripts do no Docker management — start the container yourself, then
-point the engine config at it. Mercury uses a local image, and the environment
-variables below are **required** (without them ingest returns 403 or the
-container OOMs):
+The pipeline scripts do no Docker management — start the engine yourself, then
+point the engine config at it. Mercury uses a **local-only** image
+(`mercury-cqf-bench:latest`) that you build yourself, or wire up with a build
+context in `compose.override.yaml` (template: `compose.override.yaml.example`).
+
+The recommended way is the tracked `compose.yaml`, where Mercury lives behind
+the `mercury` Compose **profile** (not started by default) with the required
+environment variables baked in (without them ingest returns 403 or the container
+OOMs). From the repo root:
+
+```bash
+docker compose --profile mercury up -d        # also start Mercury (local image)
+```
+
+This also starts CQF Ruler; the `mercury` profile adds Mercury on top.
+
+Verify:
+
+```bash
+curl http://localhost:8080/cqf/metadata
+```
+
+Expect HTTP `200` from `http://localhost:8080/cqf/metadata`. To stop and remove
+the engines: `docker compose down`.
+
+Alternatively, with `docker run` (the four env vars are required, and the image
+is `mercury-cqf-bench:latest`):
 
 ```bash
 docker run -d --name mercury-cqf-bench -p 8080:8080 \
@@ -46,15 +69,6 @@ docker run -d --name mercury-cqf-bench -p 8080:8080 \
   -e MERCURY_ROCKS_DISABLE_WAL=true \
   mercury-cqf-bench:latest
 ```
-
-Verify:
-
-```bash
-curl http://localhost:8080/cqf/metadata
-```
-
-Expect HTTP `200` from `http://localhost:8080/cqf/metadata`. To stop and remove
-the container: `docker rm -f mercury-cqf-bench`.
 
 ## Capability scenarios
 

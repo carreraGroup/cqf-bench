@@ -16,18 +16,13 @@
 #
 # Copy to bench/config/local.engines.yaml and edit for your environment.
 #
-# Start CQF Ruler (health: http://localhost:8081/fhir/metadata):
-#   docker run -d --name hapi-cqf-ruler -p 8081:8080 \
-#     -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest
-#
-# Start Mercury — the env vars are REQUIRED (bulk-ingest pack, bounded RSS,
-# fast durable ingest); without them ingest returns 403 or the container OOMs:
-#   docker run -d --name mercury-cqf-bench -p 8080:8080 \
-#     -e MERCURY_PACKS=interoperability \
-#     -e MERCURY_INTEROPERABILITY_PACK_ENABLED=true \
-#     -e MALLOC_ARENA_MAX=2 \
-#     -e MERCURY_ROCKS_DISABLE_WAL=true \
-#     mercury-cqf-bench:latest
+# Start the documented engines with the tracked compose.yaml:
+#   docker compose up -d hapi-cqf-ruler      # CQF Ruler  (health: :8081/fhir/metadata)
+#   docker compose --profile mercury up -d    # + Mercury  (health: :8080/cqf/metadata)
+#   docker compose down                       # stop
+# compose.yaml bakes in Mercury's required env (interoperability pack, bounded
+# RSS, fast durable ingest). Or start engines any other way and point base_url
+# at them (e.g. a remote endpoint, or `docker run`).
 engines:
 - name: hapi-cqf-ruler-local
   adapter: hapi-cqf-ruler

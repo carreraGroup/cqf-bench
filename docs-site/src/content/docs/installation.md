@@ -13,7 +13,7 @@ from a checkout of the repo.
 | --- | --- |
 | **Python 3.9+** | The scripts target 3.9+; CI runs on 3.11. |
 | **Git** | To clone the repository. |
-| **Docker** (recommended) | Used to run target engines locally with `docker run`. Optional if you point at remote endpoints. |
+| **Docker** (recommended) | Used to run target engines locally via the tracked `compose.yaml` (Docker Compose). Optional if you point at remote endpoints. |
 
 The only Python runtime dependency is **PyYAML**.
 
@@ -82,19 +82,26 @@ headers:
 
 The pipeline scripts do no Docker management — you start the engine yourself and
 point the engine config at the running endpoint. The fastest path to a working
-engine is the open-source HAPI CQF Ruler image:
+engine is the open-source HAPI CQF Ruler image, started via the tracked
+`compose.yaml` from the repo root:
 
 ```bash
-docker run -d --name hapi-cqf-ruler -p 8081:8080 \
-  -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest
+docker compose up -d hapi-cqf-ruler
 
 # health check (JVM startup ~1-2 min); expect HTTP 200
 curl http://localhost:8081/fhir/metadata
 ```
 
-Stop and remove the container with `docker rm -f hapi-cqf-ruler`. Engines
-pointed at remote endpoints are managed outside CQF Bench; you only need them to
-be reachable from where you run the scripts.
+Stop and remove the engines with `docker compose down`. Engines pointed at
+remote endpoints are managed outside CQF Bench; you only need them to be
+reachable from where you run the scripts.
+
+Alternatively, with `docker run`:
+
+```bash
+docker run -d --name hapi-cqf-ruler -p 8081:8080 \
+  -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest
+```
 
 ## 6. Verify your setup
 
