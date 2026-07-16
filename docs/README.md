@@ -4,8 +4,13 @@ Code-level and design documentation for the benchmark harness (not the public we
 
 | Document | Purpose |
 | --- | --- |
-| [DESIGN_CORPUS_AND_TESTS.md](DESIGN_CORPUS_AND_TESTS.md) | Ratified data + test design: two-axis selectivity, archetypes, exact per-archetype expected answers |
-| [DESIGN_SHARED_CORPUS_AND_INLINE_ASSEMBLY.md](DESIGN_SHARED_CORPUS_AND_INLINE_ASSEMBLY.md) | Design record for the shared-corpus generation and inline-assembly approach |
-| [CHANGES_FOR_REVIEW.md](CHANGES_FOR_REVIEW.md) | Change summary for code review (pipeline redesign + Mercury engine fixes) |
+| [SYNTHEA_CORPUS.md](SYNTHEA_CORPUS.md) | Data model: the Synthea reference pool, deterministic tiling expander, composable answer key, distribution tiers, and the single load interface |
+| [TEST_CATALOG.md](TEST_CATALOG.md) | The three test families — `Q##` (CQL capability), `BZX###` (Blaze-derived), `CONF###` (REST conformance) — and every test |
+| [paper/CREDIBILITY_AND_COMPOSABILITY.md](paper/CREDIBILITY_AND_COMPOSABILITY.md) | Outline for a paper on benchmark credibility and the composable-corpus approach |
+| [AWS_FORMAL_BENCHMARK_WORKFLOW.md](AWS_FORMAL_BENCHMARK_WORKFLOW.md) | Reproducible EC2 benchmark methodology (one engine per instance) |
+| [AWS_MERCURY_ARM_PLAYBOOK.md](AWS_MERCURY_ARM_PLAYBOOK.md) | Mercury Graviton/ARM build + run playbook |
+
+See also, at the repo root: [BENCHMARK_TESTS.md](../BENCHMARK_TESTS.md) (scoring rules),
+[GETTING_STARTED.md](../GETTING_STARTED.md), and [AWS_BENCHMARK_RUNBOOK.md](../AWS_BENCHMARK_RUNBOOK.md).
 
 The public documentation site lives in [`docs-site/`](../docs-site/) and is published to GitHub Pages.

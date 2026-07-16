@@ -1,71 +1,56 @@
-# Benchmark Test Definitions
+# Benchmark test definitions
 
-This file defines benchmark semantics and scoring rules. Detailed scenario
-inventory and intents live in `catalog.md`.
+Benchmark semantics and scoring rules. The full test inventory (every `Q##`, `BZX###`, and
+`CONF###`) lives in [docs/TEST_CATALOG.md](docs/TEST_CATALOG.md).
 
-## Where things live
+## Test families
 
-- Shared corpus + scenario catalog: produced by `scripts/generate.py` from
-  `cqf_bench/corpus.py` (the deterministic data substrate) and
-  `cqf_bench/catalog.py` (the CAP scenario definitions).
-- Conformance suite file: `bench/scenarios/tpcqf/suite.yaml` (lists `CONF###`).
-- Conformance scenario folder: `bench/scenarios/tpcqf/<CONF_ID>/scenario.yaml`.
-- Capability scenarios: defined in code in `cqf_bench/catalog.py` (not folders).
+CQF Bench has three families, each answering a different question:
 
-## Test classes
+| Family | Question | Runner | Data |
+|---|---|---|---|
+| `Q##` | Is CQL **capability** correct (and how fast)? | `scripts/execute_synthea.py` | Synthea pool, tiled to `--scale` |
+| `BZX###` | Does the engine reproduce a **reference** (Blaze) answer? | `scripts/execute_bzx.py` | Blaze fixtures (fresh-engine-state) |
+| `CONF###` | Does the engine **expose the REST operations**? | `scripts/execute_conf.py` | none (endpoint probes) |
 
-### Conformance: `CONF###`
+## Q## — CQL capability + performance
 
-- Purpose: endpoint/verb conformance for CQF REST operations.
-- Definition: a folder `scenario.yaml` — `id`, `name`, `method`, `path`, optional
-  `query`/`payload`, and an `expected_http` policy. One request, no resident data.
-- Scoring (by HTTP status, per the scenario's `expected_http`):
-  - PASS (green): status in `success`.
-  - UNSUPPORTED (gray): status in `unsupported` (still counts as passed — the
-    engine cleanly declined an operation it doesn't implement).
-  - WARNING (yellow): status in `warning` (server/config attention needed).
-  - FAIL (red): status in `fail`, or any unclassified status / timeout / crash.
-- Timing: excluded from performance metrics.
+- **Definition:** a CQL library (`cqf_bench/querycatalog.py`) whose defines are the executable
+  form of the tally oracle (`cqf_bench/answerkey.py`), evaluated per patient
+  (`GET Library/{id}/$evaluate?subject=…&expression=Q0n`) and whole-cohort
+  (`POST Measure/{id}/$evaluate-measure?…reportType=population`).
+- **Correctness = tally + differential.** The Python tally is the independent oracle; a run
+  passes a query only when the engine agrees with it on **every** patient. With ≥2 engines,
+  agreement with the tally implies agreement with each other. The answer key is frozen per pool
+  and composes at scale (`answer(K·pool) = K·answer(pool)`).
+- **Scoring:**
+  - PASS: 2xx **and** the value equals the tally answer for that patient. A wrong
+    count/boolean/value is always FAIL — never a pass with timing credit.
+  - UNSUPPORTED: the engine doesn't offer per-patient `Library/$evaluate` (a capability finding,
+    not a failure).
+- **Timing:** `p50`/`p95`/`max`/`mean` recorded per query, **only for correct responses**
+  (correctness-gated). Measure mode additionally reports whole-cohort **patients/s**.
 
-### Capability + Performance: `CAP###`
+## BZX### — Blaze-derived correctness anchors
 
-- Purpose: data-backed CQL capability and performance checks against the shared
-  corpus.
-- Definition: 11 CAP families in `cqf_bench/catalog.py`. Result-shaping families
-  carry **L/M/H** selectivity bands; each family is delivered **resident (`-P`)**
-  and **inline (`-I`)** — 33 scenarios total. Each scenario pairs a CQL library
-  with the **exact expected answer per archetype**, computed from the corpus
-  design rules and written to `expected/<id>.yaml` by `generate.py`.
-- Delivery:
-  - `-P`: evaluate against preloaded resident data (`GET /Library/{id}/$evaluate`).
-  - `-I`: data supplied inline in the request (`POST /Library/{id}/$evaluate` with
-    a `Parameters` body carrying the patient's data Bundle).
-- Scoring:
-  - PASS: 2xx **and** the returned value exactly equals the expected answer for
-    that patient's archetype.
-  - FAIL: error/timeout, a non-2xx status, or a correctness mismatch. A wrong
-    count/boolean/list-length is always a FAIL — never a pass with timing credit.
-- Timing: `p50`/`p95`/`max`/`mean` recorded per scenario over its requests.
+- **Definition:** byte-for-byte Blaze evaluate-measure fixtures with an expected
+  `first_population_count` Blaze publishes. Provenance-pinned (upstream revision + Apache-2.0).
+- **Isolation:** fresh-engine-state per fixture (they reuse ids); run against a dedicated, empty
+  engine. Correctness-only — latency is not comparable (setup is outside timing).
+- **Scoring:** PASS iff the engine's `MeasureReport` initial-population count equals Blaze's.
 
-## HTTP outcome policy (CONF)
+## CONF### — REST endpoint conformance
 
-Each `CONF###` scenario defines `expected_http`:
-
-- `success`: statuses considered valid for that operation.
-- `unsupported`: statuses treated as a clean "not implemented".
-- `warning`: statuses flagging server/config attention.
-- `fail`: explicit failure statuses.
-
-## Selectivity
-
-Selectivity is **not** a runtime knob — it is a property of the shared corpus
-design (two axes, resource-level and population-level, each banded 20/50/80) and
-of each scenario's predicate. The CAP `L`/`M`/`H` bands sample those levels.
+- **Definition:** a folder `scenario.yaml` — `id`, `name`, `method`, `path`, optional
+  `query`/`payload`, and an `expected_http` status→bucket policy. One request, no data.
+- **Scoring (by HTTP status):** PASS = `success` (2xx). UNSUPPORTED = `unsupported` (422; a clean
+  decline, still a pass). WARNING = `warning` (other 4xx — often a missing placeholder resource).
+  FAIL = `fail` (5xx) or any unclassified status/timeout/crash.
+- **Timing:** excluded from performance metrics.
 
 ## Reporting
 
-`report.py` renders both classes side by side across engines:
-
-- Conformance matrix: the conformance bucket per engine (untimed).
-- Capability matrix: correctness (✓/✗) with `p50` latency, shown only where the
-  scenario is correct.
+`report.py` renders every family from the per-engine results JSON: a scorecard (correctness first,
+then correctness-gated latency), a scenario matrix (`Q##`/`BZX###` ✓/✗ + `p50`; `CONF###`
+conformance bucket + HTTP status), and a latency chart. Timing is never compared across incorrect
+or unsupported responses.

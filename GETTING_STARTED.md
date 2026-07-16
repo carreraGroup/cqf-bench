@@ -1,15 +1,17 @@
 # Getting Started
 
-A minimal quickstart for running `cqf-bench` against the open-source CQF Ruler
-engine, using the four-step **generate → load → execute → report** pipeline.
+A minimal quickstart for running `cqf-bench` against the open-source CQF Ruler engine, using
+the **load → execute → report** flow over a shipped Synthea reference pool. See
+[docs/SYNTHEA_CORPUS.md](docs/SYNTHEA_CORPUS.md) for how the data layer works.
 
 ## Fast Smoke Test
 
-Verify the harness, engine startup, corpus generation, and reporting end to end
-against the public reference engine (HAPI CQF Ruler).
+Verify the harness, engine startup, data load, and reporting end to end against the public
+reference engine (HAPI CQF Ruler). No Synthea run is needed — the ~300-patient `tiny` pool
+ships in the repo and is tiled to the scale you ask for at load time.
 
-**Expected time:** ~10–15 minutes (most of it the first Docker image pull and
-engine startup). **Requirements:** Docker running, Python 3.11+, port `8081` free.
+**Expected time:** ~10–15 minutes (most of it the first Docker image pull and engine startup).
+**Requirements:** Docker running, Python 3.11+, port `8081` free.
 
 ```bash
 cd cqf-bench
@@ -25,11 +27,10 @@ docker compose up -d hapi-cqf-ruler
 scripts/bootstrap_python_env.sh --recreate
 source .venv/bin/activate
 
-# 3) generate -> load -> execute -> report (small run, resident scenarios)
-python scripts/generate.py --out corpus/smoke --scale 100
-python scripts/load.py    --corpus corpus/smoke --engines bench/config/local.engines.yaml --engine hapi-cqf-ruler-local
-python scripts/execute.py --corpus corpus/smoke --engines bench/config/local.engines.yaml --engine hapi-cqf-ruler-local --select preload
-python scripts/report.py
+# 3) load -> execute -> report (10 patients tiled from the in-git tiny pool)
+python scripts/load.py            --pool bench/pools/tiny --scale 10 --engine hapi-cqf-ruler-local
+python scripts/execute_synthea.py --pool bench/pools/tiny --scale 10 --engine hapi-cqf-ruler-local --out results
+python scripts/report.py --dir results
 ```
 
 Expected: `report.py` writes a branded report pair:
@@ -39,10 +40,11 @@ results/report.html   # self-contained, shareable
 results/report.md     # for GitHub / PRs
 ```
 
-Open `results/report.html` — the scorecard shows per-engine correctness and
-latency; the scenario matrix shows CAP correctness (✓/✗ + p50) and CONF
-conformance buckets (success / unsupported / warning / fail). For a preview, see
-[examples/reports/](examples/reports/).
+`execute_synthea.py` prints a differential table (each query's engine population count vs the
+frozen tally answer key). Add `--mode measure` for whole-cohort `$evaluate-measure` (Blaze-
+comparable patients/s). To reproduce Blaze's own published counts cross-engine, run
+`python scripts/execute_bzx.py --engine <fresh-empty-engine>`. Open `results/report.html` — the
+scorecard shows per-engine correctness and latency.
 
 If a step fails, the most common causes are: port `8081` in use, Docker not
 running, the image still pulling, or the engine not yet healthy — wait for
@@ -84,62 +86,44 @@ scripts/bootstrap_python_env.sh --recreate
 source .venv/bin/activate
 ```
 
-## 3) The generate → load → execute → report flow
+## 3) The load → execute → report flow
 
-### 3.1 Generate the shared corpus (scale 100)
-
-```bash
-python scripts/generate.py --out corpus/smoke --scale 100
-```
-
-One shared corpus serves every scenario — there is no `--selectivity` knob;
-selectivity is built into the data design (two axes, both banded 20/50/80) and
-sampled by each scenario's predicate. `generate.py` also emits the scenario
-catalog (CQL libraries, ValueSets, exact expected answers, inline-data templates)
-and a `manifest.json`. Useful knobs: `--density`, `--population-mix`,
-`--variation/--no-variation`, `--seed`, `--format`.
-
-### 3.2 Load the corpus into the engine
+### 3.1 Load a Synthea corpus at the scale you want
 
 ```bash
-python scripts/load.py \
-  --corpus corpus/smoke \
-  --engines bench/config/local.engines.yaml \
-  --engine hapi-cqf-ruler-local
+python scripts/load.py --pool bench/pools/tiny --scale 100 \
+  --engines bench/config/local.engines.yaml --engine hapi-cqf-ruler-local
 ```
 
-Loads all *enabled* engines concurrently by default; `--engine` narrows to one.
+`--scale N` tiles the shipped reference pool to N patients and streams them straight into the
+engine — **no Synthea run, no intermediate files**. Loads all *enabled* engines concurrently
+by default; `--engine` narrows to one. `--seed S` makes the tiled patient ids reproducible
+(so `execute` addresses the same patients). (Synthea itself is a maintainer step —
+`scripts/build_pool.py` — used only to build or refresh the shipped pool.)
 
-### 3.3 Execute scenarios
+### 3.2 Execute the query set
 
 ```bash
-python scripts/execute.py \
-  --corpus corpus/smoke \
-  --engines bench/config/local.engines.yaml \
-  --engine hapi-cqf-ruler-local \
-  --select preload
+python scripts/execute_synthea.py --pool bench/pools/tiny --scale 100 \
+  --engines bench/config/local.engines.yaml --engine hapi-cqf-ruler-local --out results
 ```
 
-Engines run **sequentially** (one finishes before the next) because execute
-measures latency and engines must not contend. `--select` chooses scenarios:
-`all · conf · cap · preload · inline · <family e.g. CAP02> · <id e.g. CAP02-H-P>`.
-Writes `results/<engine-name>.json`.
+Engines run **sequentially** (execute measures latency; engines must not contend). Each query
+is checked per patient against the frozen tally answer key (correctness-gated latency). Add
+`--mode measure` for whole-cohort `$evaluate-measure` (patients/s throughput), or `--reset-cache`
+to clear an engine's compiled-CQL caches first. Writes `results/<engine-name>.json`.
 
-> Inline (`-I`) scenarios send the data in the request and expect the engine to
-> evaluate against only that data. Some engines instead merge it with resident
-> data — a non-normative behavior that will show up as a correctness failure for
-> that engine. Run `--select inline` against an engine with no resident corpus
-> loaded for a clean inline measurement.
+Reproduce Blaze's own published `$evaluate-measure` counts cross-engine (correctness anchors)
+with `python scripts/execute_bzx.py --engine <dedicated-empty-engine>`.
 
-### 3.4 Render the report
+### 3.3 Render the report
 
 ```bash
-python scripts/report.py
+python scripts/report.py --dir results
 ```
 
-Writes `results/report.html` and `results/report.md` from every
-`results/*.json`. To compare engines run separately (e.g. on different machines),
-pass their result files explicitly:
+Writes `results/report.html` and `results/report.md` from every `results/*.json`. To compare
+engines run separately (e.g. on different machines), pass their result files explicitly:
 
 ```bash
 python scripts/report.py results/mercury-local.json results/hapi-cqf-ruler-local.json

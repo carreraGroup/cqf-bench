@@ -12,10 +12,9 @@ direct pushes to `master` should be disabled via branch protection (see below).
    ```
 3. Run the same checks as CI:
    ```bash
-   python -m pip install -e .
-   python -m compileall scripts
-   python scripts/validate_scenarios.py --suite bench/scenarios/tpcqf/suite.yaml
-   python -m unittest discover -s tests -v
+   python -m pip install -e ".[test]"
+   python -m compileall cqf_bench scripts
+   python -m pytest -q
    ```
 4. If you changed the docs site:
    ```bash
@@ -44,21 +43,22 @@ Local-only files (gitignored):
 
 Environment variables for engine headers: see [`.env.example`](.env.example).
 
-## Adding a scenario
+## Adding a test
 
-There are two scenario kinds, authored in different places.
+There are three test families (see [docs/TEST_CATALOG.md](docs/TEST_CATALOG.md)).
 
-**Capability scenarios (`CAP###`)** are defined in code in `cqf_bench/catalog.py`.
-A CAP family pairs a CQL library with the **exact expected answer per archetype**,
-computed from the shared-corpus design rules. Add the family there, extend the
-expected-answer derivation, and confirm `tests/test_corpus_generation.py` still
-re-derives every expectation independently from the materialized bytes.
-`generate.py` materializes the libraries, ValueSets, `expected/<id>.yaml`, and
-inline-data templates from the catalog — there is no per-scenario data file,
-mutator, or `--selectivity` knob.
+**CQL capability (`Q##`)** — add a novel query to the query set:
+1. Add the Python predicate + a `Query(...)` entry in `cqf_bench/answerkey.py` (the independent
+   tally oracle — keep the predicate *tally-able*: membership, thresholds, simple joins).
+2. Add the matching CQL `define "Q0n"` in `cqf_bench/querycatalog.py`.
+3. Regenerate the pool's `answer-key.json` (`scripts/build_pool.py`, or re-run `answerkey.tally`),
+   then verify cross-engine (`scripts/execute_synthea.py`) — both engines must agree with the tally.
 
-**Conformance scenarios (`CONF###`)** are folder-based. Add a folder under
-`bench/scenarios/tpcqf/<CONF_ID>/` with a single `scenario.yaml`:
+**Blaze-derived (`BZX###`)** — import an upstream Blaze evaluate-measure fixture with
+`scripts/import_blaze_fixtures.py` (pins provenance + license); it becomes a conformance anchor
+checked against Blaze's published population count.
+
+**REST conformance (`CONF###`)** — folder-based. Add `bench/scenarios/tpcqf/<CONF_ID>/scenario.yaml`:
 
 ```yaml
 id: CONF0XX
@@ -72,8 +72,7 @@ expected_http:
   fail: [500, 501]
 ```
 
-Then list the ID in `bench/scenarios/tpcqf/suite.yaml` `scenario_ids` and run
-`scripts/validate_scenarios.py --suite bench/scenarios/tpcqf/suite.yaml`.
+Then list the ID in `bench/scenarios/tpcqf/suite.yaml` and run `scripts/execute_conf.py`.
 
 ## Style expectations
 

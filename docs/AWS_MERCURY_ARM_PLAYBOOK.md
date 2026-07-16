@@ -1,5 +1,12 @@
 # AWS Mercury Benchmark Playbook (ARM / Amazon Linux 2023)
 
+> ⚠️ **Pending pool-flow update.** Command blocks below still use the retired
+> `scripts/generate.py`/`scripts/execute.py`. The corpus is now a Synthea pool tiled at
+> load time — use `scripts/load.py --pool <dir> --scale N` + `scripts/execute_synthea.py`
+> (see [AWS_BENCHMARK_RUNBOOK.md](../AWS_BENCHMARK_RUNBOOK.md)). This ARM automation is being
+> reworked + tested separately.
+
+
 This playbook is the recommended path for running `cqf-bench` against **Mercury** on **AWS EC2**.
 
 It is intentionally explicit and command-by-command.

@@ -163,21 +163,20 @@ for SCALE in 20 100 500 1000 10000 100000; do
   OUTDIR="results/mercury_${SCALE}_$(date -u +%H%M%S)"
   mkdir -p "$OUTDIR"
 
-  python scripts/generate.py \
-    --out "$CORPUS" \
-    --scale "$SCALE"
-
+  # Tile the shipped pool to SCALE patients and stream it in (no generate step).
+  # For large scales use a bigger pool: --pool standard (fetched via the registry).
   python scripts/load.py \
-    --corpus "$CORPUS" \
+    --pool bench/pools/tiny \
+    --scale "$SCALE" \
     --engines bench/config/local.engines.yaml \
     --engine mercury-local
 
-  python scripts/execute.py \
-    --corpus "$CORPUS" \
+  python scripts/execute_synthea.py \
+    --pool bench/pools/tiny \
+    --scale "$SCALE" \
     --engines bench/config/local.engines.yaml \
     --engine mercury-local \
-    --out "$OUTDIR" \
-    --select all || true
+    --out "$OUTDIR" || true
 
   python scripts/report.py --dir "$OUTDIR" --out "$OUTDIR/report"
 
@@ -253,21 +252,18 @@ for SCALE in 20 100 500; do
   OUTDIR="results/ruler_${SCALE}_$(date -u +%H%M%S)"
   mkdir -p "$OUTDIR"
 
-  python scripts/generate.py \
-    --out "$CORPUS" \
-    --scale "$SCALE"
-
   python scripts/load.py \
-    --corpus "$CORPUS" \
+    --pool bench/pools/tiny \
+    --scale "$SCALE" \
     --engines bench/config/local.engines.yaml \
     --engine hapi-cqf-ruler-local
 
-  python scripts/execute.py \
-    --corpus "$CORPUS" \
+  python scripts/execute_synthea.py \
+    --pool bench/pools/tiny \
+    --scale "$SCALE" \
     --engines bench/config/local.engines.yaml \
     --engine hapi-cqf-ruler-local \
-    --out "$OUTDIR" \
-    --select all || true
+    --out "$OUTDIR" || true
 
   python scripts/report.py --dir "$OUTDIR" --out "$OUTDIR/report"
 
