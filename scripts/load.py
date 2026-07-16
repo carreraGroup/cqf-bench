@@ -68,7 +68,7 @@ def main() -> int:
         raise SystemExit("no engines to load (all disabled? check --engines / --engine)")
 
     total = total_resources(manifest)
-    prov = manifest.get("rules_hash") or (manifest.get("pool_sha256") or "")[:16]
+    prov = (manifest.get("pool_sha256") or "")[:16]
     print(f"{src_desc}  ~{total:,} resources  layout {manifest.get('layout')} {prov}")
     print(f"loading {len(engines)} engine(s): {', '.join(e.name + ' [' + e.load_mode() + ']' for e in engines)}"
           f"{' sequentially' if args.sequential else ' concurrently'}\n")

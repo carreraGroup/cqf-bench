@@ -1,9 +1,9 @@
 # Example engine config (template).
 #
-# Engines are plain `base_url`s — the pipeline scripts (generate / load /
-# execute / report) do NO Docker or container management. Start each engine
-# however you like (the `docker run` snippets below, or your own orchestration),
-# then point these entries at the running endpoint (local or remote).
+# Engines are plain `base_url`s — the pipeline scripts (load / execute_synthea /
+# report) do NO Docker or container management. Start each engine however you
+# like (the `docker run` snippets below, or your own orchestration), then point
+# these entries at the running endpoint (local or remote).
 #
 # This template lists the two engines CQF Bench documents with concrete setup:
 # - hapi-cqf-ruler-local — public Docker image (Alphora CQF Ruler); default

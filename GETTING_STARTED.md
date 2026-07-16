@@ -11,7 +11,7 @@ reference engine (HAPI CQF Ruler). No Synthea run is needed — the ~300-patient
 ships in the repo and is tiled to the scale you ask for at load time.
 
 **Expected time:** ~10–15 minutes (most of it the first Docker image pull and engine startup).
-**Requirements:** Docker running, Python 3.11+, port `8081` free.
+**Requirements:** Docker running, Python 3.10+, port `8081` free.
 
 ```bash
 cd cqf-bench

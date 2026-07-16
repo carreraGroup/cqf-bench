@@ -59,8 +59,10 @@ def build_summary(results: list[dict]) -> dict:
     meta = results[0] if results else {}
     return {
         "engines": engines, "scenario_ids": scenario_ids,
-        "scale": meta.get("scale"), "rules_hash": meta.get("rules_hash"),
-        "select": meta.get("select"),
+        "scale": meta.get("scale"), "mode": meta.get("mode"),
+        # The pool hash identifies the exact data a run used — the provenance a published
+        # result must cite (see docs/CQL_BENCHMARK_SPEC.md §7).
+        "pool_sha256": meta.get("pool_sha256"),
     }
 
 
@@ -80,8 +82,12 @@ def render_markdown(summary: dict) -> str:
     eng = summary["engines"]
     lines = ["# CQF Bench results", ""]
     if summary.get("scale"):
-        lines.append(f"_scale {summary['scale']:,} · selection `{summary.get('select','all')}` · "
-                     f"rules_hash `{summary.get('rules_hash','')}`_\n")
+        bits = [f"scale {summary['scale']:,}"]
+        if summary.get("mode"):
+            bits.append(f"mode `{summary['mode']}`")
+        if summary.get("pool_sha256"):
+            bits.append(f"pool `{summary['pool_sha256'][:16]}`")
+        lines.append("_" + " · ".join(bits) + "_\n")
 
     lines += ["## Scorecard", "",
               "| Engine | Correct | Pass % | Median p50 | Max p95 | Total |",
@@ -174,9 +180,14 @@ def render_html(summary: dict) -> str:
                            f'<span class="lat">{_fmt_ms(s["latency_ms"]["p50"])}</span></td>')
         body.append("<tr>" + "".join(tds) + "</tr>")
 
-    meta = (f"scale {summary['scale']:,} · selection <code>{html.escape(str(summary.get('select','all')))}</code>"
-            f" · rules_hash <code>{html.escape(str(summary.get('rules_hash','')))}</code>"
-            if summary.get("scale") else "")
+    meta = ""
+    if summary.get("scale"):
+        bits = [f"scale {summary['scale']:,}"]
+        if summary.get("mode"):
+            bits.append(f"mode <code>{html.escape(str(summary['mode']))}</code>")
+        if summary.get("pool_sha256"):
+            bits.append(f"pool <code>{html.escape(str(summary['pool_sha256'])[:16])}</code>")
+        meta = " · ".join(bits)
 
     return f"""<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
