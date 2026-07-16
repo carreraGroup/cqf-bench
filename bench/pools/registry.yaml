@@ -1,0 +1,44 @@
+# Reference-pool registry — the "TPC-H dbgen, not the data" model.
+#
+# Only the `tiny` pool lives in git (so `clone && run` works offline). Larger tiers are
+# hash-pinned artifacts fetched on first use and cached under ~/.cache/cqf-bench/pools/.
+# `scripts/fetch_pool.py --tier <name>` resolves a tier to a local pool directory;
+# `--pool bench/pools/tiny` (an explicit path) always works too.
+#
+# To publish a hosted tier (maintainer): build the pool with scripts/build_pool.py, tar+zstd
+# the pool dir, upload it (GitHub Release / Zenodo), then fill `url` + `archive_sha256` here.
+# `pool_sha256` is the value in the pool's manifest.json (content hash, verified after extract).
+
+version: 1
+pools:
+  tiny:
+    location: git                       # in-repo — no download
+    path: bench/pools/tiny
+    patients: 277
+    stored_mb: 19.0
+    pool_sha256: 446284f100c51f594905ec86512280b82264f293e1496d11089e29f160341b9e
+    description: >-
+      ~300-patient Synthea pool shipped in-repo for offline clone+run, CI, and correctness.
+      Tile it up locally for a perf smoke test (more repetition than the real standard pool).
+
+  standard:
+    location: url
+    published: false                    # set true once uploaded + hashes filled in
+    url: https://github.com/carreraGroup/cqf-bench/releases/download/pool-v1/standard.tar.zst
+    archive_sha256: ""                  # sha256 of the downloaded tarball (fill on publish)
+    pool_sha256: ""                     # manifest pool_sha256 (verified after extract)
+    patients: 10000
+    stored_mb: 560
+    description: 10k-patient pool for normal benchmarking (GitHub Release).
+
+  blaze:
+    location: url
+    published: false
+    url: ""                             # Zenodo record URL (DOI) — fill on publish
+    archive_sha256: ""
+    pool_sha256: ""
+    patients: 100000
+    stored_mb: 5500
+    description: >-
+      100k-patient pool matching Blaze's headline dataset, for the citable/archival tier
+      (Zenodo, DOI). Split into <=2 GB parts if hosted on GitHub Releases.

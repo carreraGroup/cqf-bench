@@ -1,0 +1,24 @@
+{
+  "layout": "synthea-pool-v1",
+  "format": "ndjson-zst",
+  "scale": 277,
+  "total_resources": 357900,
+  "resources_per_patient": 1292.06,
+  "raw_bytes": 716689488,
+  "stored_bytes": 18950550,
+  "shards": [
+    {
+      "file": "data/pool-0000.ndjson.zst",
+      "patients": 277,
+      "resources": 357900,
+      "stored_bytes": 18950550
+    }
+  ],
+  "pool_sha256": "446284f100c51f594905ec86512280b82264f293e1496d11089e29f160341b9e",
+  "source": {
+    "generator": "synthea",
+    "synthea_version": "master-branch-latest",
+    "seed": 424242,
+    "region": "Massachusetts"
+  }
+}

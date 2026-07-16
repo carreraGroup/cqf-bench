@@ -45,8 +45,9 @@ def main() -> int:
     print(f"rendered {len(results)} engine(s), {len(summary['scenario_ids'])} scenarios from "
           f"{len(paths)} file(s):")
     for e in summary["engines"]:
-        print(f"  {e['name']:24s} {e['passed']}/{e['total']} correct  median p50 "
-              f"{e['median_p50']:.1f}ms")
+        med = e["median_p50"]
+        med_str = f"{med:.1f}ms" if med is not None else "—"
+        print(f"  {e['name']:24s} {e['passed']}/{e['total']} correct  median p50 {med_str}")
     print(f"  -> {html_path}")
     print(f"  -> {md_path}")
     return 0

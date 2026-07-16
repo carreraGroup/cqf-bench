@@ -36,13 +36,19 @@ def build_summary(results: list[dict]) -> dict:
     for r in results:
         passed = sum(1 for s in r["scenarios"] if s["passed"])
         total = len(r["scenarios"])
-        p50s = sorted(s["latency_ms"]["p50"] for s in r["scenarios"])
+        # Headline latency is over CAP scenarios with a credited (correctness-gated)
+        # timing only: CONF probes are untimed, and a CAP scenario with zero correct
+        # responses has None stats. Aggregating those in would misstate speed.
+        p50s = sorted(s["latency_ms"]["p50"] for s in r["scenarios"]
+                      if not s.get("conformance") and s["latency_ms"]["p50"] is not None)
+        p95s = [s["latency_ms"]["p95"] for s in r["scenarios"]
+                if not s.get("conformance") and s["latency_ms"]["p95"] is not None]
         engines.append({
             "name": r["engine"], "adapter": r.get("adapter", ""),
             "passed": passed, "total": total,
             "pass_pct": 100.0 * passed / total if total else 0.0,
-            "median_p50": p50s[len(p50s) // 2] if p50s else 0.0,
-            "max_p95": max((s["latency_ms"]["p95"] for s in r["scenarios"]), default=0.0),
+            "median_p50": p50s[len(p50s) // 2] if p50s else None,
+            "max_p95": max(p95s) if p95s else None,
             "seconds": r.get("seconds", 0.0), "patients": r.get("patients"),
             "by_id": {s["id"]: s for s in r["scenarios"]},
         })
@@ -58,8 +64,15 @@ def build_summary(results: list[dict]) -> dict:
     }
 
 
-def _fmt_ms(v: float) -> str:
+def _fmt_ms(v: float | None) -> str:
+    if v is None:  # no correctness-gated timing to report
+        return "—"
     return f"{v:.0f}ms" if v >= 10 else f"{v:.1f}ms"
+
+
+def _lat_key(v: float | None) -> float:
+    """Sort key that puts engines with no credited latency last."""
+    return v if v is not None else float("inf")
 
 
 # ---- Markdown ---------------------------------------------------------------
@@ -73,7 +86,7 @@ def render_markdown(summary: dict) -> str:
     lines += ["## Scorecard", "",
               "| Engine | Correct | Pass % | Median p50 | Max p95 | Total |",
               "|---|---:|---:|---:|---:|---:|"]
-    for e in sorted(eng, key=lambda x: (-x["pass_pct"], x["median_p50"])):
+    for e in sorted(eng, key=lambda x: (-x["pass_pct"], _lat_key(x["median_p50"]))):
         lines.append(f"| **{e['name']}** | {e['passed']}/{e['total']} | {e['pass_pct']:.0f}% | "
                      f"{_fmt_ms(e['median_p50'])} | {_fmt_ms(e['max_p95'])} | {e['seconds']:.1f}s |")
     lines.append("")
@@ -101,11 +114,13 @@ def render_markdown(summary: dict) -> str:
 
 # ---- HTML (self-contained) --------------------------------------------------
 def _latency_chart(eng: list[dict]) -> str:
-    if not eng:
-        return ""
+    rows = sorted((e for e in eng if e["median_p50"] is not None),
+                  key=lambda x: x["median_p50"])
+    if not rows:  # no engine produced a correct, timed response
+        return ('<p style="color:#6b7280;font-size:13px;margin:0">'
+                'No correctness-gated latency to chart.</p>')
     w, bar_h, gap, pad = 560, 26, 14, 130
-    mx = max((e["median_p50"] for e in eng), default=1) or 1
-    rows = sorted(eng, key=lambda x: x["median_p50"])
+    mx = max((e["median_p50"] for e in rows), default=1) or 1
     h = pad // 4 + len(rows) * (bar_h + gap) + 10
     svg = [f'<svg viewBox="0 0 {w} {h}" width="100%" font-family="system-ui,sans-serif">']
     for i, e in enumerate(rows):
@@ -122,7 +137,7 @@ def _latency_chart(eng: list[dict]) -> str:
 
 def render_html(summary: dict) -> str:
     eng = summary["engines"]
-    ranked = sorted(eng, key=lambda x: (-x["pass_pct"], x["median_p50"]))
+    ranked = sorted(eng, key=lambda x: (-x["pass_pct"], _lat_key(x["median_p50"])))
 
     cards = []
     for e in ranked:

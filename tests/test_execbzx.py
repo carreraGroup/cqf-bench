@@ -1,0 +1,58 @@
+"""BZX runner wiring: loads the fixtures, resets between them, evaluates, compares to Blaze's
+published counts. A stateful fake engine returns the expected count per fixture so we exercise
+the runner without a live server (the live cross-engine reproduction is a separate concern).
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from cqf_bench import execbzx
+from cqf_bench.loading import EngineConfig
+
+SUITE = Path(__file__).resolve().parents[1] / "bench" / "scenarios" / "blaze-derived"
+
+
+def test_suite_loads_all_fixtures():
+    scenarios = execbzx.load_bzx_suite(SUITE)
+    assert len(scenarios) == 10
+    for s in scenarios:
+        assert (s.get("expected") or {}).get("first_population_count") is not None
+        assert s["_bundle"].exists()
+
+
+def test_runner_reproduces_expected_counts(monkeypatch):
+    scenarios = execbzx.load_bzx_suite(SUITE)
+    expected_by_order = [(s["expected"] or {}).get("first_population_count") for s in scenarios]
+    state = {"eval": 0}
+
+    def fake_http(method, url, *, body=None, headers, timeout):
+        if "$evaluate-measure" in url:
+            exp = expected_by_order[state["eval"]]
+            state["eval"] += 1
+            report = {"resourceType": "MeasureReport", "group": [{"population": [
+                {"code": {"coding": [{"code": "initial-population"}]}, "count": exp}]}]}
+            return (200, {}, json.dumps(report).encode())
+        return (200, {}, b"{}")  # $clear-cache, DELETE data/{i}, load bundle
+
+    monkeypatch.setattr(execbzx, "_http", fake_http)
+    cfg = EngineConfig(name="fake", base_url="http://stub")
+    records = execbzx.BzxRunner(cfg, SUITE).run_all()
+    assert len(records) == 10
+    for r in records:
+        assert r["passed"] is True, r
+        assert r["engine_population"] == r["expected_population"]
+
+
+def test_runner_flags_disagreement(monkeypatch):
+    def fake_http(method, url, *, body=None, headers, timeout):
+        if "$evaluate-measure" in url:
+            report = {"resourceType": "MeasureReport", "group": [{"population": [
+                {"code": {"coding": [{"code": "initial-population"}]}, "count": 999}]}]}
+            return (200, {}, json.dumps(report).encode())
+        return (200, {}, b"{}")
+
+    monkeypatch.setattr(execbzx, "_http", fake_http)
+    cfg = EngineConfig(name="fake", base_url="http://stub")
+    records = execbzx.BzxRunner(cfg, SUITE).run_all()
+    assert all(r["passed"] is False for r in records)  # 999 != any published count

@@ -53,6 +53,11 @@ def iter_lines(corpus_dir: Path, manifest: dict) -> Iterator[tuple[str, str]]:
 
 
 def total_resources(manifest: dict) -> int:
+    # Synthea pools have variable per-patient resource counts, so a materialized total
+    # is stored in the manifest; fall back to the parametric scale*per-patient product.
+    stored = manifest.get("total_resources")
+    if stored is not None:
+        return int(stored)
     return manifest["scale"] * manifest["resources_per_patient"]
 
 
@@ -117,9 +122,20 @@ def _http(method: str, url: str, *, body: bytes | None = None, headers: dict, ti
 
 # ---- adapters ---------------------------------------------------------------
 class LoadAdapter:
-    def __init__(self, cfg: EngineConfig, timeout: float = 120.0):
+    def __init__(self, cfg: EngineConfig, timeout: float = 120.0,
+                 line_source: Callable[[], Iterator[tuple[str, str]]] | None = None):
         self.cfg = cfg
         self.timeout = timeout
+        # Optional injected source: a zero-arg factory returning a *fresh* (rtype, line)
+        # iterator. When set, the adapter streams from it instead of reading shards from
+        # disk — this is how the tiling expander feeds the loader with no intermediate
+        # files (one command: generate-at-scale + load).
+        self._line_source = line_source
+
+    def _lines(self, corpus_dir: Path, manifest: dict) -> Iterator[tuple[str, str]]:
+        if self._line_source is not None:
+            return self._line_source()
+        return iter_lines(corpus_dir, manifest)
 
     def load(self, corpus_dir: Path, manifest: dict, progress: ProgressCb) -> dict:
         raise NotImplementedError
@@ -193,7 +209,7 @@ class BulkNdjsonStreamAdapter(LoadAdapter):
             while len(inflight) >= max_inflight:
                 poll_done(*inflight.pop(0))
 
-        for rtype, line in iter_lines(corpus_dir, manifest):
+        for rtype, line in self._lines(corpus_dir, manifest):
             ch = chunks.get(rtype)
             if ch is None:
                 ch = chunks[rtype] = _Chunk()
@@ -240,7 +256,7 @@ class BundleRestAdapter(LoadAdapter):
             progress(len(entries), "posting")
             entries.clear()
 
-        for rtype, line in iter_lines(corpus_dir, manifest):
+        for rtype, line in self._lines(corpus_dir, manifest):
             res = json.loads(line)
             entry = {"resource": res}
             if "id" in res:
@@ -254,10 +270,11 @@ class BundleRestAdapter(LoadAdapter):
         return {"resources": sent}
 
 
-def make_adapter(cfg: EngineConfig, timeout: float) -> LoadAdapter:
+def make_adapter(cfg: EngineConfig, timeout: float,
+                 line_source: Callable[[], Iterator[tuple[str, str]]] | None = None) -> LoadAdapter:
     mode = cfg.load_mode()
     if mode == "bulk-ndjson":
-        return BulkNdjsonStreamAdapter(cfg, timeout)
+        return BulkNdjsonStreamAdapter(cfg, timeout, line_source)
     if mode == "bundle-rest":
-        return BundleRestAdapter(cfg, timeout)
+        return BundleRestAdapter(cfg, timeout, line_source)
     raise ValueError(f"unknown load mode {mode!r} for engine {cfg.name}")

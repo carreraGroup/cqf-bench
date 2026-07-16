@@ -10,3 +10,5 @@ data/generated/
 bench/config/local.engines.yaml
 compose.override.yaml
 .claude/
+
+.doctmp/

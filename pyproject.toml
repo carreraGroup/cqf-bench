@@ -6,6 +6,12 @@ requires-python = ">=3.10"
 license = "Apache-2.0"
 dependencies = ["PyYAML>=6.0", "zstandard>=0.22"]
 
+[project.optional-dependencies]
+# pyarrow powers the optional Parquet stats sidecar (profiling.write_stats_sidecar); it is
+# guarded, so the harness and tests run without it.
+stats = ["pyarrow>=14"]
+test = ["pytest>=7"]
+
 [tool.setuptools]
 py-modules = []
 packages = ["cqf_bench"]

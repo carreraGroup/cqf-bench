@@ -1,9 +1,13 @@
-suite_id: TPCQF
+suite_id: CONF
 description: >-
-  CQF conformance-probe suite (CONF###). Each probe issues one request and is
-  classified by HTTP status into success / unsupported / warning / fail.
-  Capability+performance scenarios (CAP###) are defined in code in
-  cqf_bench/catalog.py and materialized by generate.py — they are not listed here.
+  CQF / Clinical Reasoning REST **endpoint conformance** probes (CONF###) — does the engine
+  expose the operations at all (orthogonal to CQL capability). Each probe issues one request
+  and is classified by HTTP status into success / unsupported / warning / fail; UNSUPPORTED
+  (a clean 422) counts as a pass. Run with scripts/execute_conf.py. NOTE: many probes reference
+  placeholder resources (e.g. Measure/Test), so a working endpoint with no such resource
+  returns 404 (warning) — the buckets measure "how the endpoint responds", not just presence.
+  CQL capability tests are the Q## query set (cqf_bench/querycatalog.py); Blaze-derived
+  correctness anchors are BZX### (bench/scenarios/blaze-derived).
 scenario_ids:
 - CONF001
 - CONF002

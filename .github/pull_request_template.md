@@ -10,10 +10,9 @@
 
 Run locally before requesting review:
 
-- [ ] `python -m pip install -e .`
-- [ ] `python -m compileall scripts`
-- [ ] `python scripts/validate_scenarios.py --suite bench/scenarios/tpcqf/suite.yaml`
-- [ ] `python -m unittest discover -s tests -v`
+- [ ] `python -m pip install -e ".[test]"`
+- [ ] `python -m compileall cqf_bench scripts`
+- [ ] `python -m pytest -q`
 - [ ] `cd docs-site && npm ci && npm run build` (if docs-site changed)
 
 CI must pass: **`python`** and **`docs`** ([workflow](.github/workflows/ci.yml)).
