@@ -10,8 +10,8 @@ Query predicates are deliberately kept **tally-able** (membership, value thresho
 simple intra-patient reference joins) so the oracle stays trustworthy and the resulting
 answer key composes: ``population_count(k·pool) == k · population_count(pool)``.
 
-Seed query set (Phase A) — chosen to span the measured selectivity spectrum of the
-tiny pool and to exercise distinct CQL shapes:
+Query set — chosen to span the measured selectivity spectrum of the tiny pool and to
+exercise distinct CQL shapes:
   Q01 exists LOINC 72514-3 (pain score)           ~100%   boolean, simple code
   Q02 exists SNOMED 66383009 (gingivitis)          ~78%   boolean, simple code
   Q03 exists SNOMED 162864005 (obesity BMI30+)     ~44%   boolean, simple code
@@ -19,6 +19,11 @@ tiny pool and to exercise distinct CQL shapes:
   Q05 count Conditions with code in VS_dental       n/a   count,  value-set retrieve
   Q06 exists Procedure whose reason is a VS_dental   —    boolean, reference semi-join
       Condition
+  Q07 exists VS_dental Condition with no Procedure   —    boolean, reference anti-join
+  Q08 exists body weight > 50 kg and status final    —    boolean, compound predicate
+  Q09 at least 30 Conditions                         —    boolean, aggregate threshold
+
+Q07-Q09 are novel operators beyond the Blaze/BZX set (see docs/CQL_BENCHMARK_SPEC.md).
 """
 from __future__ import annotations
 

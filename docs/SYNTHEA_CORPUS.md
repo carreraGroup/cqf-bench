@@ -89,15 +89,22 @@ patient) into a compact pool:
 The corpus does not live in the repo (GitHub rejects >100 MB and bloats clones). Like TPC-H
 ships `dbgen` rather than the data:
 
-| tier | patients | size (NDJSON+zstd) | home |
-|---|--:|--:|---|
-| `tiny` | ~250–500 | ~15–28 MB | **in git** (`bench/pools/tiny/`) — clone + run offline, CI |
-| `standard` | 10k | ~560 MB | GitHub Release, sha256-pinned, fetched on first use |
-| `blaze` | 100k | ~5.5 GB | Zenodo (DOI), matches Blaze's headline dataset |
+| tier | patients | size (NDJSON+zstd) | home | status |
+|---|--:|--:|---|---|
+| `tiny` | ~250–500 | ~15–28 MB | **in git** (`bench/pools/tiny/`) — clone + run offline, CI | **available** |
+| `standard` | 10k | ~560 MB | GitHub Release, sha256-pinned, fetched on first use | *not yet published* |
+| `blaze` | 100k | ~5.5 GB | Zenodo (DOI), matches Blaze's headline dataset | *not yet published* |
+
+> **Only `tiny` ships today.** `standard` and `blaze` are declared in the registry with
+> `published: false` and empty hashes — resolving them raises a clear "not published yet"
+> error until a maintainer uploads the artifact and fills in `url` + `archive_sha256` +
+> `pool_sha256`. Everything in the repo runs on `tiny` today; the larger tiers are a
+> publishing step, not a code change.
 
 The in-git `tiny` pool makes the repo runnable with zero downloads; it also tiles up locally
-for a quick performance smoke test (more repetition than a real 10k pool — fine, and labeled
-as such).
+for a quick performance smoke test — but note that tiling ~277 patients to a large scale is
+mostly *repetition*, so formal/headline numbers should wait for the `standard` or `blaze`
+tier rather than a heavily-tiled `tiny`.
 
 ### Registry + fetch
 

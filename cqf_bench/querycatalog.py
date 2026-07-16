@@ -1,6 +1,6 @@
 """Synthea-native query set — the CQL that executes the seed queries.
 
-One CQL library (`BenchSynthea`) whose ``define``s (Q01…Q06) are the executable form of the
+One CQL library (`BenchSynthea`) whose ``define``s (Q01…Q09) are the executable form of the
 tally oracle in :mod:`cqf_bench.answerkey`, evaluated per-patient via ``Library/$evaluate``.
 Each define is written against **real Synthea codes** at measured selectivity and mirrors the
 Python predicate exactly, so engine results can be checked against the tally (and each other).
