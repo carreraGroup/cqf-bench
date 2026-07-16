@@ -1,20 +1,18 @@
 {
-  "layout": "synthea-pool-v1",
+  "layout": "synthea-pool-v2",
   "format": "ndjson-zst",
   "scale": 277,
   "total_resources": 357900,
   "resources_per_patient": 1292.06,
   "raw_bytes": 716689488,
   "stored_bytes": 18950550,
-  "shards": [
-    {
-      "file": "data/pool-0000.ndjson.zst",
-      "patients": 277,
-      "resources": 357900,
-      "stored_bytes": 18950550
-    }
-  ],
-  "pool_sha256": "446284f100c51f594905ec86512280b82264f293e1496d11089e29f160341b9e",
+  "data": {
+    "file": "data/pool.ndjson.zst",
+    "patients": 277,
+    "resources": 357900,
+    "stored_bytes": 18950550
+  },
+  "pool_sha256": "b1f2811d7facef0b834a323576aca12a4f424275baf8af828910683860cc7887",
   "source": {
     "generator": "synthea",
     "synthea_version": "master-branch-latest",

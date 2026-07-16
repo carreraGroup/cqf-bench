@@ -14,7 +14,7 @@ per-patient, the answer key is composable::
 Tile 0 is the identity (original ids), so ``expand(pool, k_tiles=1)`` reproduces the pool
 exactly and the pool's own answer key applies unchanged.
 
-Emits an ``Iterator[bytes]`` of per-patient NDJSON blocks, so it feeds either the shard
+Emits an ``Iterator[bytes]`` of per-patient NDJSON blocks, so it feeds either the corpus
 writer (materialize, :func:`write_expanded_corpus`) or the loader adapters (stream).
 """
 from __future__ import annotations
@@ -176,7 +176,7 @@ def iter_expanded_patient_ids(
 def expanded_manifest(
     pool_manifest: dict, k_tiles: int, max_patients: int | None, seed: int,
 ) -> dict:
-    """A lightweight (shard-less) manifest for a *streamed* expansion — carries the
+    """A lightweight (data-less) manifest for a *streamed* expansion — carries the
     ``scale``/``total_resources`` the progress bar needs."""
     pool_scale = pool_manifest["scale"]
     pool_total = pool_manifest.get("total_resources", 0)
@@ -205,12 +205,15 @@ def write_expanded_corpus(
     *,
     seed: int = 0,
     fmt: str = "ndjson-zst",
-    shard_patients: int = 50_000,
 ) -> dict:
-    """Materialize a ``k_tiles``× expanded corpus (patient-grouped NDJSON shards) + manifest.
+    """Materialize a ``k_tiles``× expanded corpus into a single compact file + manifest.
 
-    The output manifest is loader-compatible (``shards[].file`` + ``total_resources``), so
-    the existing :mod:`cqf_bench.loading` adapters ingest it with no changes.
+    Like the pool itself, the corpus is **never split**: one ``data/patients.{ext}``,
+    whatever the scale. The output manifest is loader-compatible (``data.file`` +
+    ``total_resources``), so the :mod:`cqf_bench.loading` adapters ingest it directly.
+
+    Materializing is optional — ``load.py --pool … --scale N`` streams the same bytes
+    into the engine without writing them to disk at all.
     """
     out = Path(out)
     data_dir = out / "data"
@@ -219,39 +222,22 @@ def write_expanded_corpus(
         fmt = "ndjson-gz"
     ext = _ext(fmt)
 
-    shards: list[dict] = []
     raw_bytes = 0
     total_resources = 0
     n_patients = 0
-    shard_idx = 0
-    patients = iter_expanded_patients(pool_dir, pool_manifest, k_tiles, seed)
-    exhausted = False
-    while not exhausted:
-        name = f"patients-{shard_idx:04d}.{ext}"
-        writer = _open_writer(data_dir / name, fmt)
-        sub = 0
-        try:
-            for block in patients:
-                writer.write(block)
-                raw_bytes += len(block)
-                total_resources += block.count(b"\n")
-                sub += 1
-                if sub >= shard_patients:
-                    break
-            else:
-                exhausted = True
-        finally:
-            writer.close()
-        if sub == 0:  # nothing written (e.g. empty pool) — drop empty shard
-            (data_dir / name).unlink(missing_ok=True)
-            break
-        shards.append({
-            "file": f"data/{name}", "patients": sub,
-            "stored_bytes": (data_dir / name).stat().st_size,
-        })
-        n_patients += sub
-        shard_idx += 1
+    name = f"patients.{ext}"
+    path = data_dir / name
+    writer = _open_writer(path, fmt)
+    try:
+        for block in iter_expanded_patients(pool_dir, pool_manifest, k_tiles, seed):
+            writer.write(block)
+            raw_bytes += len(block)
+            total_resources += block.count(b"\n")
+            n_patients += 1
+    finally:
+        writer.close()
 
+    stored_bytes = path.stat().st_size
     manifest = {
         "layout": POOL_LAYOUT,
         "expander": EXPANDER_VERSION,
@@ -261,8 +247,13 @@ def write_expanded_corpus(
         "k_tiles": k_tiles,
         "seed": seed,
         "raw_bytes": raw_bytes,
-        "stored_bytes": sum(s["stored_bytes"] for s in shards),
-        "shards": shards,
+        "stored_bytes": stored_bytes,
+        "data": {
+            "file": f"data/{name}",
+            "patients": n_patients,
+            "resources": total_resources,
+            "stored_bytes": stored_bytes,
+        },
         "pool_sha256": pool_manifest.get("pool_sha256"),
         "source": pool_manifest.get("source", {}),
     }

@@ -6,7 +6,7 @@ patient-grouped NDJSON+zstd pool, then writes the fingerprint + answer key along
 The pool is the seed the tiling expander scales up at load time.
 
 Output:
-    <out>/manifest.json                 # distribution manifest (pool_sha256, shards, ...)
+    <out>/manifest.json                 # distribution manifest (pool_sha256, data, ...)
     <out>/data/pool-*.ndjson.zst        # normalized, patient-grouped resources
     <out>/fingerprint.json / .md        # statistical fingerprint + selectivity spectrum
     <out>/stats.parquet                 # code-prevalence sidecar (if pyarrow present)
@@ -31,7 +31,6 @@ def main() -> int:
     ap.add_argument("--out", type=Path, required=True, help="output pool directory")
     ap.add_argument("--format", dest="fmt", default="ndjson-zst",
                     choices=["ndjson", "ndjson-gz", "ndjson-zst"])
-    ap.add_argument("--shard-patients", type=int, default=100_000)
     ap.add_argument("--synthea-version", default="", help="recorded in the manifest for provenance")
     ap.add_argument("--seed", type=int, default=None, help="Synthea seed (provenance)")
     ap.add_argument("--region", default="", help="Synthea region/state (provenance)")
@@ -43,7 +42,7 @@ def main() -> int:
 
     t0 = time.perf_counter()
     manifest = synthea.compact_pool(args.fhir_dir, args.out, fmt=args.fmt,
-                                    shard_patients=args.shard_patients, meta=meta)
+                                    meta=meta)
     fp = profiling.profile(args.out, manifest)
     (args.out / "fingerprint.json").write_text(json.dumps(fp, indent=2) + "\n")
     (args.out / "fingerprint.md").write_text(profiling.render_md(fp))

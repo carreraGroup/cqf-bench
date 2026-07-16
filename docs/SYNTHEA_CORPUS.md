@@ -81,8 +81,29 @@ patient) into a compact pool:
   *worse*, and a lossy columnar re-inflate saved only ~2.5× while dropping query-relevant
   fields (e.g. `Observation.component` blood-pressure values), so Parquet is kept only as a
   small **stats sidecar**.
-- **Distribution manifest.** `manifest.json` records `pool_sha256`, `scale` (patients),
-  `total_resources`, shard files, and provenance (`synthea_version`, `seed`, `region`).
+- **One data file, always.** A pool is **never split into shards** — the data is exactly one
+  `data/pool.ndjson.zst`, at every scale and every tier, so a pool is identified by exactly one
+  content hash (`pool_sha256` is simply the sha256 *of that file*). A materialized expanded
+  corpus follows the same rule: one `data/patients.ndjson.zst`.
+- **Distribution manifest.** `manifest.json` records `layout` (`synthea-pool-v2`), `pool_sha256`,
+  `scale` (patients), `total_resources`, a single `data` entry
+  (`{file, patients, resources, stored_bytes}`), and provenance (`synthea_version`, `seed`,
+  `region`).
+
+The pool stays an ordinary **directory**, not an archive: `manifest.json`, `answer-key.json`,
+`fingerprint.json`/`.md`, and `stats.parquet` sit unpacked beside `data/`, so the manifest and
+the answer key are readable — and auditable — without extracting anything. Only the bulk data
+is packed, and it is packed into one file:
+
+```text
+bench/pools/tiny/
+├── manifest.json                 # layout, scale, total_resources, data{}, pool_sha256, source
+├── answer-key.json               # the frozen tally (per_patient + population_count)
+├── fingerprint.json / .md        # selectivity spectrum
+├── stats.parquet                 # small stats sidecar
+└── data/
+    └── pool.ndjson.zst           # ← the whole corpus, one compact file
+```
 
 ### Distribution tiers — nothing large in git
 

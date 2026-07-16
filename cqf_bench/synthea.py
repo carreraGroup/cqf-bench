@@ -28,14 +28,14 @@ import os
 from pathlib import Path
 from typing import Iterator
 
-from .loading import _open_shard  # reuse the codec-by-suffix reader
+from .loading import _open_data  # reuse the codec-by-suffix reader
 
 try:  # optional, better ratio + speed than gzip
     import zstandard as _zstd  # type: ignore
 except Exception:  # noqa: BLE001
     _zstd = None
 
-POOL_LAYOUT = "synthea-pool-v1"
+POOL_LAYOUT = "synthea-pool-v2"
 
 
 # ---- compressed NDJSON writers (shared by the pool builder + tiling expander) ----
@@ -140,12 +140,16 @@ def compact_pool(
     out_dir: Path,
     *,
     fmt: str = "ndjson-zst",
-    shard_patients: int = 100_000,
     meta: dict | None = None,
 ) -> dict:
     """Normalize + compact a Synthea FHIR dir into a patient-grouped pool.
 
-    Writes ``out_dir/data/pool-*.{ext}`` shards and ``out_dir/manifest.json``.
+    Writes a single ``out_dir/data/pool.{ext}`` file plus ``out_dir/manifest.json``.
+    A pool is **never split**: one compact data file, at every scale and tier, so a
+    pool is identified by exactly one content hash. The metadata sidecars stay
+    unpacked next to it so the manifest and answer key are readable without
+    extracting anything.
+
     Returns the manifest dict.
     """
     out = Path(out_dir)
@@ -155,49 +159,25 @@ def compact_pool(
         fmt = "ndjson-gz"
     ext = _ext(fmt)
 
-    shards: list[dict] = []
     raw_bytes = 0
     total_resources = 0
     n_patients = 0
 
-    def _new_shard(idx: int):
-        name = f"pool-{idx:04d}.{ext}"
-        return name, _open_writer(data_dir / name, fmt)
-
-    shard_idx = 0
-    name, writer = _new_shard(shard_idx)
-    shard_patients_written = 0
-    shard_resources = 0
+    name = f"pool.{ext}"
+    path = data_dir / name
+    writer = _open_writer(path, fmt)
     for resources in read_patient_bundles(fhir_dir):
-        if shard_patients_written >= shard_patients:
-            writer.close()
-            shards.append({
-                "file": f"data/{name}", "patients": shard_patients_written,
-                "resources": shard_resources,
-                "stored_bytes": (data_dir / name).stat().st_size,
-            })
-            shard_idx += 1
-            name, writer = _new_shard(shard_idx)
-            shard_patients_written = 0
-            shard_resources = 0
         for res in resources:
             chunk = _compact_line(res)
             writer.write(chunk)
             raw_bytes += len(chunk)
-            shard_resources += 1
         n_patients += 1
         total_resources += len(resources)
-        shard_patients_written += 1
     writer.close()
-    shards.append({
-        "file": f"data/{name}", "patients": shard_patients_written,
-        "resources": shard_resources,
-        "stored_bytes": (data_dir / name).stat().st_size,
-    })
 
-    # pool content hash: sha256 over the ordered per-shard file hashes
-    shard_hashes = [sha256_file(data_dir / os.path.basename(s["file"])) for s in shards]
-    pool_sha256 = hashlib.sha256("\n".join(shard_hashes).encode()).hexdigest()
+    stored_bytes = path.stat().st_size
+    # pool content hash: sha256 of the one compact data file
+    pool_sha256 = sha256_file(path)
 
     manifest = {
         "layout": POOL_LAYOUT,
@@ -206,8 +186,13 @@ def compact_pool(
         "total_resources": total_resources,
         "resources_per_patient": round(total_resources / n_patients, 2) if n_patients else 0,
         "raw_bytes": raw_bytes,
-        "stored_bytes": sum(s["stored_bytes"] for s in shards),
-        "shards": shards,
+        "stored_bytes": stored_bytes,
+        "data": {
+            "file": f"data/{name}",
+            "patients": n_patients,
+            "resources": total_resources,
+            "stored_bytes": stored_bytes,
+        },
         "pool_sha256": pool_sha256,
         "source": dict(meta or {}),
     }
@@ -224,19 +209,18 @@ def iter_pool_patients(pool_dir: Path, manifest: dict) -> Iterator[list[str]]:
     """
     pool_dir = Path(pool_dir)
     current: list[str] | None = None
-    for shard in manifest["shards"]:
-        with _open_shard(pool_dir / shard["file"]) as fh:
-            for line in fh:
-                line = line.rstrip("\n")
-                if not line:
-                    continue
-                is_patient = line.find('"resourceType":"Patient"') != -1
-                if is_patient:
-                    if current is not None:
-                        yield current
-                    current = [line]
-                elif current is not None:
-                    current.append(line)
-                # lines before the first Patient (shouldn't happen) are dropped
+    with _open_data(pool_dir / manifest["data"]["file"]) as fh:
+        for line in fh:
+            line = line.rstrip("\n")
+            if not line:
+                continue
+            is_patient = line.find('"resourceType":"Patient"') != -1
+            if is_patient:
+                if current is not None:
+                    yield current
+                current = [line]
+            elif current is not None:
+                current.append(line)
+            # lines before the first Patient (shouldn't happen) are dropped
     if current is not None:
         yield current

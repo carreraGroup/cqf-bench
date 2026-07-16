@@ -27,7 +27,7 @@ ProgressCb = Callable[[int, str], None]  # (resources_done_delta, phase)
 
 
 # ---- corpus reading ---------------------------------------------------------
-def _open_shard(path: Path):
+def _open_data(path: Path):
     if path.suffix == ".gz":
         return gzip.open(path, "rt")
     if path.suffix == ".zst":
@@ -37,28 +37,31 @@ def _open_shard(path: Path):
 
 
 def iter_lines(corpus_dir: Path, manifest: dict) -> Iterator[tuple[str, str]]:
-    """Yield (resourceType, raw_json_line) streaming over all shards."""
-    for shard in manifest["shards"]:
-        with _open_shard(corpus_dir / shard["file"]) as fh:
-            for line in fh:
-                line = line.rstrip("\n")
-                if not line:
-                    continue
-                # cheap resourceType sniff without full parse
-                i = line.find('"resourceType":"')
-                if i == -1:
-                    continue
-                j = line.find('"', i + 16)
-                yield line[i + 16:j], line
+    """Yield (resourceType, raw_json_line) streaming over the corpus data file.
+
+    A pool/corpus is always exactly one compact file (see
+    :func:`cqf_bench.synthea.compact_pool`), so there is nothing to iterate across.
+    """
+    with _open_data(corpus_dir / manifest["data"]["file"]) as fh:
+        for line in fh:
+            line = line.rstrip("\n")
+            if not line:
+                continue
+            # cheap resourceType sniff without full parse
+            i = line.find('"resourceType":"')
+            if i == -1:
+                continue
+            j = line.find('"', i + 16)
+            yield line[i + 16:j], line
 
 
 def total_resources(manifest: dict) -> int:
-    # Synthea pools have variable per-patient resource counts, so a materialized total
-    # is stored in the manifest; fall back to the parametric scale*per-patient product.
+    # Synthea pools have variable per-patient resource counts, so the total is stored
+    # in the manifest rather than derived from a constant per-patient figure.
     stored = manifest.get("total_resources")
     if stored is not None:
         return int(stored)
-    return manifest["scale"] * manifest["resources_per_patient"]
+    return round(manifest["scale"] * manifest.get("resources_per_patient", 0))
 
 
 # ---- engine config ----------------------------------------------------------
@@ -127,7 +130,7 @@ class LoadAdapter:
         self.cfg = cfg
         self.timeout = timeout
         # Optional injected source: a zero-arg factory returning a *fresh* (rtype, line)
-        # iterator. When set, the adapter streams from it instead of reading shards from
+        # iterator. When set, the adapter streams from it instead of reading the data file from
         # disk — this is how the tiling expander feeds the loader with no intermediate
         # files (one command: generate-at-scale + load).
         self._line_source = line_source

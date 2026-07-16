@@ -20,6 +20,35 @@ from cqf_bench.expander import expand_patient, iter_expanded_with_base
 # mini_pool / answer_key / catalog_dir fixtures live in tests/conftest.py
 
 
+def test_pool_is_a_single_compact_file(mini_pool):
+    """A pool is never split: exactly one data file, named in the manifest, hashed as-is."""
+    out, man = mini_pool
+    assert "shards" not in man, "sharding was removed — the manifest must carry one `data` entry"
+    data_files = sorted(p.name for p in (out / "data").iterdir())
+    assert len(data_files) == 1, f"expected exactly one data file, found {data_files}"
+    assert man["data"]["file"] == f"data/{data_files[0]}"
+    assert (out / man["data"]["file"]).exists()
+    # the pool hash is the hash of that one file — no hash-of-hashes indirection
+    assert man["pool_sha256"] == synthea.sha256_file(out / man["data"]["file"])
+    assert man["data"]["patients"] == man["scale"]
+    assert man["data"]["stored_bytes"] == (out / man["data"]["file"]).stat().st_size
+
+
+def test_expanded_corpus_is_a_single_compact_file(mini_pool, tmp_path):
+    """Materializing a tiled corpus also yields exactly one file, at any scale."""
+    from cqf_bench.expander import write_expanded_corpus
+
+    out, man = mini_pool
+    corpus = tmp_path / "corpus"
+    cman = write_expanded_corpus(out, man, corpus, k_tiles=4, seed=0, fmt="ndjson")
+    assert "shards" not in cman
+    data_files = sorted(p.name for p in (corpus / "data").iterdir())
+    assert len(data_files) == 1, f"expected exactly one data file, found {data_files}"
+    assert cman["data"]["file"] == f"data/{data_files[0]}"
+    assert cman["scale"] == 4 * man["scale"]
+    assert cman["data"]["patients"] == cman["scale"]
+
+
 def test_normalization_removes_urn_and_keeps_integrity(mini_pool):
     out, man = mini_pool
     assert man["scale"] == 3
@@ -140,6 +169,18 @@ def _iter_refs(node):
 
 # ---- integration against the committed tiny pool (guarded) -----------------
 TINY = Path(__file__).resolve().parents[1] / "bench" / "pools" / "tiny"
+
+
+@pytest.mark.skipif(not (TINY / "manifest.json").exists(), reason="tiny pool not present")
+def test_tiny_pool_is_one_file_and_hash_matches():
+    """The shipped pool honors the single-file guarantee and its manifest hash is real."""
+    man = json.loads((TINY / "manifest.json").read_text())
+    assert man["layout"] == synthea.POOL_LAYOUT
+    assert "shards" not in man
+    assert len(list((TINY / "data").iterdir())) == 1
+    data = TINY / man["data"]["file"]
+    assert data.exists()
+    assert man["pool_sha256"] == synthea.sha256_file(data)
 
 
 @pytest.mark.skipif(not (TINY / "manifest.json").exists(), reason="tiny pool not present")
