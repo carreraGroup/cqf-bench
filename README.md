@@ -22,6 +22,7 @@ derived from real patient, customer, or production data.
 |---|---|
 | Run CQF Bench locally with HAPI CQF Ruler | [GETTING_STARTED.md](GETTING_STARTED.md) |
 | Understand the data model (Synthea pool + tiling) | [docs/SYNTHEA_CORPUS.md](docs/SYNTHEA_CORPUS.md) |
+| Adopt or reproduce the benchmark as an open standard | [docs/CQL_BENCHMARK_SPEC.md](docs/CQL_BENCHMARK_SPEC.md) |
 | Add my own CQF / Clinical Reasoning engine | [Add an Engine](docs-site/src/content/docs/guides/add-an-engine.md) |
 | Compare multiple engines | [Compare Engines](docs-site/src/content/docs/guides/compare-engines.md) |
 | Interpret reports | [Output Format](docs-site/src/content/docs/reference/output-format.md) |

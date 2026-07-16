@@ -4,6 +4,7 @@ Code-level and design documentation for the benchmark harness (not the public we
 
 | Document | Purpose |
 | --- | --- |
+| [CQL_BENCHMARK_SPEC.md](CQL_BENCHMARK_SPEC.md) | **The engine-neutral open standard** — normative corpus/composability rules, query set, answer-key format, run rules, conformance levels, and governance. Start here to adopt or reproduce the benchmark independently |
 | [SYNTHEA_CORPUS.md](SYNTHEA_CORPUS.md) | Data model: the Synthea reference pool, deterministic tiling expander, composable answer key, distribution tiers, and the single load interface |
 | [TEST_CATALOG.md](TEST_CATALOG.md) | The three test families — `Q##` (CQL capability), `BZX###` (Blaze-derived), `CONF###` (REST conformance) — and every test |
 | [paper/CREDIBILITY_AND_COMPOSABILITY.md](paper/CREDIBILITY_AND_COMPOSABILITY.md) | Outline for a paper on benchmark credibility and the composable-corpus approach |
