@@ -105,7 +105,7 @@ python scripts/execute_synthea.py \
   --engine hapi-cqf-ruler-local
 ```
 
-`execute_synthea.py` evaluates the **Synthea-native query set** (`Q01`–`Q06`)
+`execute_synthea.py` evaluates the **Synthea-native query set** (`Q01`–`Q09`)
 per patient via `Library/$evaluate`, checks every answer against the frozen
 **tally** answer key, and runs engines **sequentially** so latency never contends.
 Pass the **same** `--pool`, `--scale`, and `--seed` you loaded with, so the runner

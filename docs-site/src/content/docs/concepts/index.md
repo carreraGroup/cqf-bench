@@ -66,19 +66,22 @@ in the suite file. See [Benchmark Suites](/cqf-bench/concepts/benchmark-suites/)
 
 ## Check (query / probe)
 
-CQF Bench runs two kinds of check:
+CQF Bench runs three families of check:
 
-- **Synthea-native query set (`Q##`)** — one CQL construct per query, evaluated
-  per patient over the Synthea corpus and checked against the tally with
+- **Synthea-native query set (`Q##`)** — one CQL construct per query (`Q01`–`Q09`),
+  evaluated per patient over the Synthea corpus and checked against the tally with
   [golden validation](/cqf-bench/concepts/golden-validation/). Defined in code in
   `cqf_bench/querycatalog.py` + `cqf_bench/answerkey.py`, run by
   `execute_synthea.py`. Timed only on correct responses.
+- **Blaze-derived anchors (`BZX###`)** — ten correctness fixtures
+  (`BZX001`–`BZX010`) under `bench/scenarios/blaze-derived/`, each with upstream
+  Blaze provenance and a published expected population count. Run by
+  `execute_bzx.py`.
 - **Conformance (`CONF###`)** — endpoint/verb reachability and CQF-conformant
   status codes. Folder-based under `bench/scenarios/tpcqf/`, one request per probe,
-  untimed.
+  untimed. Tests the REST framework, not CQL capability. Run by `execute_conf.py`.
 
-The earlier parametric `CAP###` capability families are being retired. See
-[Test Cases](/cqf-bench/concepts/test-cases/).
+See [Test Cases](/cqf-bench/concepts/test-cases/).
 
 ## Selectivity
 
@@ -120,7 +123,7 @@ rows show the bucket). See [Results](/cqf-bench/concepts/results/) and the
 | Script | What it does |
 | --- | --- |
 | **`load.py`** | Tiles a Synthea reference pool to `--scale N` and streams it into engine(s) over HTTP (`--pool bench/pools/tiny --scale N`). Loads all enabled engines concurrently by default. |
-| **`execute_synthea.py`** | Evaluates the query set (`Q01`–`Q06`) per patient against an engine **sequentially**, checking each answer against the tally. Writes `results/<engine-name>.json`. |
+| **`execute_synthea.py`** | Evaluates the query set (`Q01`–`Q09`) per patient against an engine **sequentially**, checking each answer against the tally. Writes `results/<engine-name>.json`. |
 | **`report.py`** | Renders the per-engine results JSON into branded HTML + Markdown. |
 
 Run them in order: **load → execute → report**. Building a pool from Synthea

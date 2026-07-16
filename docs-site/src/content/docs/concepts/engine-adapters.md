@@ -43,9 +43,9 @@ Adapters cover two phases of a run:
   resources into whichever load path the engine's adapter selects.
 - **Execute** evaluates the query set per patient with
   `GET /Library/{lib}/$evaluate?subject=Patient/{id}` against resident data; the
-  adapter promotes the method and rewrites the path as each engine requires. (The
-  retiring parametric flow also had an inline `-I` delivery — a `POST` of a
-  `Parameters` body carrying a data `Bundle`.)
+  adapter promotes the method and rewrites the path as each engine requires. In
+  population mode it issues `POST /Measure/{id}/$evaluate-measure`, which the adapter
+  likewise rewrites to the engine's instance-level form.
 
 ## The adapter interface
 

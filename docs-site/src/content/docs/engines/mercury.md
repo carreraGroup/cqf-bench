@@ -72,8 +72,9 @@ docker run -d --name mercury-cqf-bench -p 8080:8080 \
 
 ## Capability scenarios
 
-CQF Bench evaluates the Synthea-native query set (`Q01`–`Q06`) per patient via
-`Library/$evaluate` against Mercury's resident data, checked against the tally.
+CQF Bench evaluates the Synthea-native query set (`Q01`–`Q09`) per patient via
+`Library/$evaluate` against Mercury's resident data, checked against the tally,
+plus the `BZX###` Blaze-derived anchors and the `CONF###` conformance operations.
 
 ## What the `mercury-cqf` adapter does
 
@@ -109,14 +110,14 @@ HTML + Markdown artifacts.
 These notes are engine-specific observations from local benchmark runs.
 
 :::note
-These observations predate the Synthea-corpus pivot and reference the retiring
-`CAP###` capability suite. They are kept as historical context.
+These are dated observations from specific local runs, not current guarantees.
+Re-run against your own build and pin your own numbers.
 :::
 
 - Mercury executed full runs with stable transport in the tested setup.
-- In full capability validation, Mercury passed the scenarios matching its
-  currently supported operations, including value-set retrieve/predicate parity and
-  correctness on projection, semi-join, sort, and `let` constructs.
+- In full validation, Mercury passed the scenarios matching its currently supported
+  operations, including value-set retrieve/predicate parity and correctness on
+  reference semi-join constructs.
 - Preload-library and preload-data paths behaved consistently after lifecycle
   cleanup fixes in the harness.
 

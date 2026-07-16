@@ -8,9 +8,9 @@ description: Run CQF Bench against the open-source HAPI CQF Ruler Docker image �
 **`hapi-cqf-ruler`** adapter so the TPCQF suite runs without hand-editing
 scenario paths for HAPI's GET/POST and instance-level operation conventions.
 
-This is the engine used in [Getting Started](/cqf-bench/getting-started/) and
-the recommended target for **release benchmarks** until additional product guides
-(e.g. Mercury) are published.
+This is the engine used in [Getting Started](/cqf-bench/getting-started/) and the
+recommended target for a first **release benchmark**, since its image is public.
+See [Mercury](/cqf-bench/engines/mercury/) for the other documented engine.
 
 ## Template entry
 
@@ -66,11 +66,11 @@ docker run -d --name hapi-cqf-ruler -p 8081:8080 \
 
 ## Capability scenarios
 
-CQF Bench evaluates the Synthea-native query set (`Q01`–`Q06`) per patient via
-`Library/$evaluate` against resident data, plus the `CONF###` conformance
-operations. Queries the engine can't evaluate per patient surface as
-`UNSUPPORTED`; conformance operations an image doesn't implement are `UNSUPPORTED` /
-`WARNING` rather than failed.
+CQF Bench evaluates the Synthea-native query set (`Q01`–`Q09`) per patient via
+`Library/$evaluate` against resident data, plus the `BZX###` Blaze-derived
+correctness anchors and the `CONF###` conformance operations. Queries the engine
+can't evaluate per patient surface as `UNSUPPORTED`; conformance operations an image
+doesn't implement are `UNSUPPORTED` / `WARNING` rather than failed.
 
 ## What the `hapi-cqf-ruler` adapter does
 
@@ -154,14 +154,13 @@ These notes are intentionally engine-specific and should be read as
 implementation observations, not framework rules.
 
 :::note
-These observations predate the Synthea-corpus pivot and reference the retiring
-`CAP###` capability suite. They are kept as historical context; expect equivalent
-behavior to surface as query-set (`Q##`) disagreements with the tally.
+These are dated observations from specific local runs, not current guarantees.
+Equivalent behavior surfaces today as query-set (`Q##`) disagreements with the
+tally. Re-run against your own image and pin your own numbers.
 :::
 
-- In full capability runs, HAPI often returns HTTP `200` but still fails
-  correctness validation (wrong result content/shape). This is scored as `FAIL` by
-  design.
+- In full runs, HAPI often returns HTTP `200` but still fails correctness
+  validation (wrong result content/shape). This is scored as `FAIL` by design.
 - Value-set queries that share the same terminology semantics over the same data
   tend to track together (same pass/fail pattern).
 - During some local runs, the container showed startup/restart instability

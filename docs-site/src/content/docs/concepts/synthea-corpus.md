@@ -13,14 +13,6 @@ This page is the docs-site summary. The maintainer-facing source of truth lives 
 the repository at [`docs/SYNTHEA_CORPUS.md`](https://github.com/carreraGroup/cqf-bench/blob/master/docs/SYNTHEA_CORPUS.md),
 with the rationale in [`docs/paper/CREDIBILITY_AND_COMPOSABILITY.md`](https://github.com/carreraGroup/cqf-bench/blob/master/docs/paper/CREDIBILITY_AND_COMPOSABILITY.md).
 
-:::note[Pivot in progress]
-CQF Bench is moving from a bespoke parametric corpus to this Synthea-derived
-corpus. The foundation and the per-patient query set have shipped; the parametric
-`generate.py` substrate and its `CAP###` catalog are being retired. See
-[Scenario Catalog](/cqf-bench/reference/scenario-catalog/) for how the query set is
-changing.
-:::
-
 ## Why Synthea
 
 A benchmark is only useful if people trust it, and two properties buy that trust:
@@ -55,8 +47,9 @@ pool holds at **any** scale. This is exactly TPC-H's "validate at scale factor 1
 trust the generator" trick — except the base rows are *real Synthea patients*, not
 synthetic tuples.
 
-Proven on the committed `tiny` pool (277 patients) for K = 1, 2, 3, 10, across six
-query shapes (simple code, value threshold, value-set count, reference semi-join):
+Proven on the committed `tiny` pool (277 patients) for K = 1, 2, 3, 10, across the
+nine query shapes (simple code, value threshold, value-set count, reference
+semi-join, anti-join, compound predicate, and per-patient aggregate):
 
 | K | patients | Q02 pop (= K·217) | Q04 pop (= K·23) | id-unique | dangling refs |
 |--:|--:|--:|--:|:-:|:-:|
@@ -109,15 +102,22 @@ execute and report). Running Synthea itself is a *maintainer* step
 The corpus does not live in the repo (GitHub rejects >100 MB and it bloats clones),
 the same way TPC-H ships `dbgen` rather than the data:
 
-| Tier | Patients | Size (NDJSON+zstd) | Home |
-|---|--:|--:|---|
-| `tiny` | ~250–500 | ~15–28 MB | **in git** (`bench/pools/tiny/`) — clone + run offline, CI |
-| `standard` | 10k | ~560 MB | GitHub Release, sha256-pinned, fetched on first use |
-| `blaze` | 100k | ~5.5 GB | Zenodo (DOI), matches Blaze's headline dataset |
+| Tier | Patients | Size (NDJSON+zstd) | Home | Status |
+|---|--:|--:|---|---|
+| `tiny` | ~250–500 | ~15–28 MB | **in git** (`bench/pools/tiny/`) — clone + run offline, CI | **available** |
+| `standard` | 10k | ~560 MB | GitHub Release, sha256-pinned, fetched on first use | *not yet published* |
+| `blaze` | 100k | ~5.5 GB | Zenodo (DOI), matches Blaze's headline dataset | *not yet published* |
+
+:::caution[Only `tiny` ships today]
+`standard` and `blaze` are declared in the registry but not yet uploaded — resolving
+them raises a clear "not published yet" error. Everything in the repo runs on `tiny`
+today; publishing the larger tiers is a release step, not a code change.
+:::
 
 The in-git `tiny` pool makes the repo runnable with zero downloads, and it tiles up
-locally for a quick performance smoke test (more repetition than a real 10k pool —
-fine, and labeled as such).
+locally for a quick performance smoke test. Note that tiling ~277 patients to a large
+scale is mostly **repetition**, so headline performance numbers should come from the
+`standard` or `blaze` tier rather than a heavily-tiled `tiny`.
 
 ## The tiling expander
 
@@ -144,8 +144,9 @@ the composability proof exact.
 query:
 
 - `per_patient`: `{pool patient id → value}` — drives per-patient `Library/$evaluate`.
-- `population_count`: number of qualifying patients — drives `Measure/$evaluate-measure`
-  (forthcoming) and composes K× at scale.
+- `population_count`: number of qualifying patients — drives the population
+  workload (`Measure/$evaluate-measure`, `execute_synthea.py --mode measure`) and
+  composes K× at scale.
 
 The values are computed in Python (the **tally** oracle). Query predicates are
 deliberately kept *tally-able* (membership, value thresholds, simple intra-patient
@@ -169,8 +170,8 @@ python scripts/load.py --pool bench/pools/tiny --scale 50000
   load adapters, so nothing is written to disk.
 - `--seed S` makes the tiled patient ids reproducible, so `execute` addresses the
   same patients the loader created.
-- A materialized path (`--corpus <dir>`) still exists for when you want the expanded
-  corpus on disk (`scripts/expand.py`).
+- A materialized path (`--corpus <dir>`) is also available for when you want the
+  expanded corpus on disk (`scripts/expand.py`).
 
 See [Getting Started](/cqf-bench/getting-started/) for the end-to-end run.
 
@@ -187,7 +188,7 @@ exactly repeatable, and independently rebuildable from the recorded Synthea reci
 |---|---|
 | `cqf_bench/synthea.py` | Synthea → normalized, compact, patient-grouped pool + manifest |
 | `cqf_bench/expander.py` | deterministic tiling; stream or materialize |
-| `cqf_bench/answerkey.py` | tally oracle (seed queries `Q01`–`Q06`); `per_patient` + `population_count` |
+| `cqf_bench/answerkey.py` | tally oracle (queries `Q01`–`Q09`); `per_patient` + `population_count` |
 | `cqf_bench/profiling.py` | fingerprint + selectivity spectrum + Parquet stats sidecar |
 | `scripts/build_pool.py` | Synthea dir → pool (maintainer) |
 | `scripts/profile.py` | pool → fingerprint (maintainer) |

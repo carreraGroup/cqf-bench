@@ -15,14 +15,13 @@ adapters, scoring improvements, and documentation fixes are all welcome.
    ```
 3. This local file is gitignored and is where your real values live:
    - `bench/config/local.engines.yaml`
-4. Install and run the same checks as CI:
+4. Install and run the same checks as CI (the **`python`** job):
    ```bash
-   python -m pip install -e .
-   python -m compileall scripts
-   python scripts/validate_scenarios.py --suite bench/scenarios/tpcqf/suite.yaml
-   python -m unittest discover -s tests -v
+   python -m pip install -e ".[test]"
+   python -m compileall cqf_bench scripts
+   python -m pytest -q
    ```
-6. If you change the docs site: `cd docs-site && npm ci && npm run build`
+5. If you change the docs site (the **`docs`** job): `cd docs-site && npm ci && npm run build`
 
 CI runs on every push and pull request (`python` and `docs` jobs). Merges to
 `master` should require those checks — see
@@ -31,7 +30,10 @@ in the repository.
 
 ## Adding a scenario
 
-There are two check kinds, authored in different places.
+There are three check families, authored in different places. The engine-neutral
+definition of each is the
+[CQL Benchmark Specification](/cqf-bench/reference/specification/) — read it before
+adding a test.
 
 **Query set (`Q##`)** is defined in code. A query is a pair: a **tally predicate**
 in [`cqf_bench/answerkey.py`](https://github.com/carreraGroup/cqf-bench/blob/master/cqf_bench/answerkey.py)
@@ -40,13 +42,25 @@ in [`cqf_bench/answerkey.py`](https://github.com/carreraGroup/cqf-bench/blob/mas
 (a `define` in the `BenchSynthea` library). The two must mirror each other exactly,
 and the predicate must be **tally-able** (membership, value thresholds, simple
 intra-patient reference joins) so the answer key stays trustworthy and composes at
-scale. Add both, then confirm `tests/test_synthea_pool.py` still checks the tally and
-composability.
+scale. To add one:
 
-**Conformance scenarios (`CONF###`)** stay folder-based. Create a directory under
+1. Add the tally predicate (`Query(...)`) in `cqf_bench/answerkey.py` and its
+   matching CQL `define` in `cqf_bench/querycatalog.py`.
+2. Regenerate the pool's `answer-key.json` with `scripts/build_pool.py`.
+3. Verify cross-engine with `execute_synthea.py` — at least **two** engines must
+   agree with the tally on every patient.
+
+**Blaze-derived anchors (`BZX###`)** are imported, not hand-authored. Run
+`scripts/import_blaze_fixtures.py` to pull an upstream Blaze `$evaluate-measure`
+fixture into `bench/scenarios/blaze-derived/<BZX_ID>/` (pinning its provenance and
+license and its published expected population count), then run `execute_bzx.py` to
+confirm engines reproduce Blaze's number.
+
+**Conformance scenarios (`CONF###`)** are folder-based. Create a directory under
 `bench/scenarios/tpcqf/<CONF_ID>/` containing a `scenario.yaml` with the request
-(`method`, `path`, optional `query`/`payload`) and an `expected_http` map bucketing
-status codes into `success` / `unsupported` / `warning` / `fail`.
+(`id`, `name`, `method`, `path`, optional `query`/`payload`) and an `expected_http`
+map bucketing status codes into `success` / `unsupported` / `warning` / `fail`, then
+list the id in `bench/scenarios/tpcqf/suite.yaml` and run `execute_conf.py`.
 
 See [Test Cases](/cqf-bench/concepts/test-cases/) and the
 [Configuration Reference](/cqf-bench/reference/configuration/) for the full
@@ -70,7 +84,7 @@ Adapters translate requests; they don't gate which checks run. See
 
 ## Style expectations
 
-- Keep check IDs (`Q##`, `CONF###`) **stable and deterministic**.
+- Keep check IDs (`Q##`, `BZX###`, `CONF###`) **stable and deterministic**.
 - Prefer explicit `expected_http` (CONF) and tally-able predicates (`Q##`) over
   implicit behavior.
 - Keep query predicates tally-able so the answer key stays trustworthy and composes
@@ -95,7 +109,7 @@ Adapters translate requests; they don't gate which checks run. See
 ## Editing these docs
 
 This documentation site lives in
-[`docs-site/`](https://github.com/carreraGroup/cqf-bench/tree/main/docs-site). To work on it:
+[`docs-site/`](https://github.com/carreraGroup/cqf-bench/tree/master/docs-site). To work on it:
 
 ```bash
 cd docs-site

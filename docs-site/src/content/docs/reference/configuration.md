@@ -15,10 +15,8 @@ The **Synthea-native query set (`Q##`)** is defined in code — the tally oracle
 and its executable CQL twin in
 [`cqf_bench/querycatalog.py`](https://github.com/carreraGroup/cqf-bench/blob/master/cqf_bench/querycatalog.py).
 There is no per-query YAML, data file, or `--selectivity` knob. **Conformance
-(`CONF###`) scenarios** are the only folder-based scenarios (schema below). The
-earlier `CAP###` catalog in
-[`cqf_bench/catalog.py`](https://github.com/carreraGroup/cqf-bench/blob/master/cqf_bench/catalog.py)
-is being retired. See
+(`CONF###`) scenarios** and the **Blaze-derived anchors (`BZX###`)** are the
+folder-based scenarios (CONF schema below). See
 [Contributing → Adding a scenario](/cqf-bench/contributing/#adding-a-scenario).
 :::
 
@@ -137,7 +135,7 @@ scenario_ids:
 | --- | --- |
 | `suite_id` | Identifier shown in reports. |
 | `description` | Free text. |
-| `scenario_ids` | Ordered list of `CONF###` folder names. `validate_scenarios.py` fails if a folder exists but isn't listed (no silent orphans). |
+| `scenario_ids` | Ordered list of `CONF###` folder names. `execute_conf.py` runs the probes in this order. |
 
 ## CONF scenario file (`scenario.yaml`)
 

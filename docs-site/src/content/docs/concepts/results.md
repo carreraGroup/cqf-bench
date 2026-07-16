@@ -47,6 +47,14 @@ per-patient `Library/$evaluate` is reported as `UNSUPPORTED` — a capability fi
 not a failure. **Timing is shown only for PASS rows**, so a fast-but-wrong response
 never earns a latency number.
 
+### Blaze-derived anchors (`BZX##`)
+
+Scored by correctness against a **published** expected count. `execute_bzx.py` loads
+each fixture into a fresh engine state and evaluates its measure; a row is `PASS` when
+the returned `MeasureReport` population count equals the Blaze-published count, `FAIL`
+otherwise. Because setup isolation sits outside timing, `BZX##` rows are
+correctness-only and latency is not compared across engines.
+
 ### Conformance scenarios
 
 Scored purely by HTTP class against the scenario's `expected_http` policy:
@@ -89,7 +97,7 @@ presents the scenario matrix — one row per query, and one result column per en
   correctness fail.
 - An `UNSUPPORTED` cell means the engine does not offer per-patient
   `Library/$evaluate`.
-- Conformance rows (from the legacy `execute.py` flow) show the conformance bucket
+- Conformance rows (from the `execute_conf.py` flow) show the conformance bucket
   and observed HTTP status instead of a time.
 
 When multiple engines are rendered together, each adds its own result column, so

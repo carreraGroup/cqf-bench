@@ -29,7 +29,7 @@ flowchart LR
 
   subgraph Execute
     POOL --> EXEC[execute_synthea.py]
-    QC[querycatalog<br/>Q01–Q06 CQL] --> EXEC
+    QC[querycatalog<br/>Q01–Q09 CQL] --> EXEC
     EXEC <--> ENG
     EXEC --> SCORE{score:<br/>vs tally + differential}
   end
@@ -43,16 +43,15 @@ flowchart LR
 ## 2. Engine adapter architecture
 
 **What it shows:** a single engine-neutral scenario is translated by a per-engine
-adapter into the concrete request each server expects. Capabilities gate
-eligibility; adapters translate the request.
+adapter into the concrete request each server expects. Every check is attempted
+against every engine — there is no capability gate; an operation the engine doesn't
+implement simply lands in the `unsupported` bucket.
 
 ```mermaid
 flowchart TB
   SCEN[Engine-neutral scenario<br/>method • path • query • payload]
 
-  SCEN --> CAP{Engine has required<br/>capabilities?}
-  CAP -- no --> SKIP[Skip scenario for engine]
-  CAP -- yes --> ADP[Adapter]
+  SCEN --> ADP[Adapter]
 
   subgraph hooks [Adapter hooks]
     direction LR
@@ -70,15 +69,20 @@ flowchart TB
 
 ## 3. Check structure
 
-**What it shows:** the two kinds of check and where each is authored — CONF probes
-as folders, the Synthea query set in code.
+**What it shows:** the three check families and where each is authored — the Synthea
+query set in code, the Blaze-derived anchors and CONF probes as folders.
 
 ```mermaid
 flowchart TD
   CONFSRC[suite.yaml<br/>suite_id • defaults • CONF scenario_ids] --> CONF[Conformance<br/>CONF###]
   CONF --> CFILES[scenario folder<br/>scenario.yaml<br/>method • path • expected_http]
+  CFILES --> HS[classify HTTP status<br/>REST framework, untimed]
 
-  AK[cqf_bench/answerkey.py<br/>tally oracle] --> Q[Query set<br/>Q01–Q06]
+  BZSRC[upstream Blaze fixtures<br/>via import_blaze_fixtures.py] --> BZX[Blaze-derived<br/>BZX001–BZX010]
+  BZX --> BFILES[scenario folder<br/>bundle • library.cql<br/>provenance • expected count]
+  BFILES --> POP[$evaluate-measure<br/>vs published Blaze count]
+
+  AK[cqf_bench/answerkey.py<br/>tally oracle] --> Q[Query set<br/>Q01–Q09]
   QC[cqf_bench/querycatalog.py<br/>BenchSynthea CQL] --> Q
   Q --> PP[per-patient Library/$evaluate<br/>vs tally + differential]
 

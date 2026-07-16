@@ -1,32 +1,30 @@
 ---
 title: Scenario Catalog
-description: The Synthea-native query set and the conformance probes — what each one is intended to test.
+description: The Synthea-native query set, the Blaze-derived anchors, and the conformance probes — what each one is intended to test.
 ---
 
-CQF Bench runs two kinds of check:
+CQF Bench runs three families of check, each with its own execute script:
 
 - **Synthea-native query set (`Q##`) — capability + performance.** Each query is a
-  single CQL construct evaluated per patient over the realistic
+  single CQL construct evaluated over the realistic
   [Synthea corpus](/cqf-bench/concepts/synthea-corpus/), checked against an
   independent **tally** answer key and cross-checked across engines. Timed only on
-  correct responses.
-- **Conformance (`CONF###`) — CQF specification capabilities.** Does the engine
-  implement a given CQF / Clinical Reasoning operation, over a given verb and
-  addressing form (type-level vs. instance-level), and return a CQF-conformant
-  status code? Untimed PASS / UNSUPPORTED / WARNING / FAIL checks. Folder-based.
+  correct responses. Run by `execute_synthea.py`.
+- **Blaze-derived anchors (`BZX###`) — correctness against a published oracle.** Ten
+  fixtures imported from upstream Blaze `$evaluate-measure` tests, each carrying
+  Blaze provenance and a published expected population count that a conformant engine
+  must reproduce cross-engine. Run by `execute_bzx.py`.
+- **Conformance (`CONF###`) — CQF REST framework capabilities.** Does the engine
+  implement a given CQF / Clinical Reasoning REST operation, over a given verb and
+  addressing form (type-level vs. instance-level), and return a conformant status
+  code? This tests the REST framework, **not** CQL capability. Untimed PASS /
+  UNSUPPORTED / WARNING / FAIL checks. Folder-based; run by `execute_conf.py`.
 
-For the scoring rules, see [Test Cases](/cqf-bench/concepts/test-cases/),
+The engine-neutral definition of the query set and these families is the
+[CQL Benchmark Specification](/cqf-bench/reference/specification/) (the normative
+spec). For the scoring rules, see [Test Cases](/cqf-bench/concepts/test-cases/),
 [Golden Validation](/cqf-bench/concepts/golden-validation/), and
 [Results](/cqf-bench/concepts/results/).
-
-:::note[The `CAP###` parametric catalog is being retired]
-The earlier capability suite was 11 `CAP###` families over a bespoke, parametric
-TPC-H-style corpus with per-archetype answer keys. It is being replaced by the
-Synthea-native query set below (Phase D of the pivot). The old families still exist
-in [`cqf_bench/catalog.py`](https://github.com/carreraGroup/cqf-bench/blob/master/cqf_bench/catalog.py)
-for now; a [construct-coverage map](#legacy-cap-construct-coverage) tracks which
-CQL shapes have been ported so none are lost.
-:::
 
 ## Synthea-native query set (`Q##`)
 
@@ -34,9 +32,10 @@ The query set lives in
 [`cqf_bench/answerkey.py`](https://github.com/carreraGroup/cqf-bench/blob/master/cqf_bench/answerkey.py)
 (the Python tally oracle) and its executable CQL twin in
 [`cqf_bench/querycatalog.py`](https://github.com/carreraGroup/cqf-bench/blob/master/cqf_bench/querycatalog.py)
-(one `Library` named `BenchSynthea`, whose `define`s are named `Q01`…`Q06`). Every
-query is written against **real Synthea codes** at **measured selectivity**, and the
-CQL mirrors the Python predicate exactly so engine results can be checked against the
+(one `Library` named `BenchSynthea`, whose `define`s are named `Q01`…`Q09`, plus a
+`Q05Pop` boolean wrapper so the count query can drive a cohort measure). Every query
+is written against **real Synthea codes** at **measured selectivity**, and the CQL
+mirrors the Python predicate exactly so engine results can be checked against the
 tally (and each other).
 
 CQL runs in **`context Patient`**, so each result is per patient. The tally records,
@@ -51,13 +50,19 @@ per query, both `per_patient` (`{patient id → value}`) and a `population_count
 | `Q04` | value threshold | `exists` body weight (LOINC `29463-7`) `> 100 kg` | ~8% | boolean |
 | `Q05` | value-set count | `Count` of Conditions in `VS_Dental` | n/a | count |
 | `Q06` | reference semi-join | `exists` Procedure whose `reasonReference` resolves to a `VS_Dental` Condition | — | boolean |
+| `Q07` | reference anti-join | `exists` `VS_Dental` Condition **not** referenced by any Procedure | — | boolean |
+| `Q08` | compound predicate | `exists` body weight `> 50 kg` **and** `status = 'final'` | — | boolean |
+| `Q09` | aggregate threshold | patient has **≥ 30** Conditions | — | boolean |
 
 The selectivity figures are **measured** on the `tiny` pool, not curated — they
 span a continuous spectrum and reproduce comparison design points (the pain code at
 ~100%; the body-weight threshold near the median). The set deliberately spans
 distinct CQL shapes — simple coded existence, a numeric value threshold, a
-value-set count, and an intra-patient reference join — while keeping every predicate
-**tally-able** so the oracle stays trustworthy.
+value-set count, reference semi- and anti-joins, a compound predicate, and an
+aggregate threshold — while keeping every predicate **tally-able** so the oracle
+stays trustworthy. **Q07–Q09 are novel operators** beyond the Blaze/`BZX###` set:
+the anti-join, the compound predicate, and the aggregate-count threshold exercise
+CQL shapes the upstream fixtures do not.
 
 ### The `BenchSynthea` CQL
 
@@ -84,6 +89,19 @@ define "Q06":
       with [Condition: "VS_Dental"] C
         such that exists (P.reasonReference R where EndsWith(R.reference, C.id))
   )
+define "Q07":
+  exists (
+    [Condition: "VS_Dental"] C
+      without [Procedure] P
+        such that exists (P.reasonReference R where EndsWith(R.reference, C.id))
+  )
+define "Q08":
+  exists ([Observation: Code '29463-7' from loinc] O
+          where (O.value as Quantity).value > 50 and O.status = 'final')
+define "Q09": Count([Condition]) >= 30
+// Boolean population wrapper for the count query (a patient is in the population
+// iff the count is > 0), so Q05 can drive a cohort $evaluate-measure.
+define "Q05Pop": exists [Condition: "VS_Dental"]
 ```
 
 `execute_synthea.py` preloads the `Library` + `ValueSet`, then evaluates each
@@ -103,11 +121,51 @@ define "Q06":
 
 ---
 
+## Blaze-derived anchors (`BZX###`)
+
+The `BZX###` family anchors CQF Bench to an independent, published oracle. Ten
+fixtures (`BZX001`–`BZX010`) live under `bench/scenarios/blaze-derived/`, each
+imported from the upstream [Blaze](https://github.com/samply/blaze)
+`$evaluate-measure` test suite with `scripts/import_blaze_fixtures.py`. A fixture
+carries the upstream CQL and data bundle, full **provenance** (repository, revision,
+source file paths, license), and the **expected population count** Blaze publishes
+for it.
+
+Each anchor `POST`s `/Measure/{id}/$evaluate-measure` with `reportType=population`
+and checks that the engine's first population count equals the published number.
+Because the expected answer comes from a different, independently maintained engine,
+agreement is strong cross-engine evidence — not a self-consistency check. Run them
+with `execute_bzx.py`:
+
+```bash
+python scripts/execute_bzx.py --engines bench/config/local.engines.yaml
+```
+
+Each fixture declares the CQL features it exercises. Across the ten:
+
+| ID | Anchor | Features |
+|---|---|---|
+| `BZX001` | Primitive gender and data-absent-reason extension | primitive-elements, extensions, null-semantics |
+| `BZX002` | Specimen context and BMI quantity | specimen-context, quantity, resource-retrieve |
+| `BZX003` | Procedure to Condition relationship join | with-clause, reference-join |
+| `BZX004` | Incompatible quantity handling | quantity, ucum, incompatible-units, null-semantics |
+| `BZX005` | Diagnosis and encounter temporal relationship | temporal, interval |
+| `BZX006` | Choice date extraction and between | choice-types, date, between, temporal |
+| `BZX007` | Sort with missing onset values | sort, missing-data, choice-types, stratifier |
+| `BZX008` | Observation components and typed quantities | observation-component, ofType, quantity, ucum |
+| `BZX009` | Primitive code membership in a ValueSet | valueset, membership, primitive-code |
+| `BZX010` | Encounter interval during measurement period | encounter, interval, during, measurement-period |
+
+New anchors are added by importing more upstream fixtures rather than by authoring
+answers by hand, keeping the oracle external.
+
+---
+
 ## Conformance scenarios (`CONF###`)
 
-These verify the engine's CQF REST surface and are unaffected by the corpus pivot —
-they issue a single request and classify the HTTP status, with no CQL and no expected
-answer. For each operation, CQF Bench checks the verbs and addressing forms the IG
+These verify the engine's CQF REST framework — whether it implements the operations,
+**not** whether its CQL is correct. Each probe issues a single request and classifies
+the HTTP status, with no CQL evaluation and no expected answer. For each operation, CQF Bench checks the verbs and addressing forms the IG
 defines — type-level (`/Resource/$op`) and instance-level (`/Resource/{id}/$op`), via
 `GET` and/or `POST`. A `PASS` means the endpoint is reachable and returns a conformant
 status; `422` is reported as `UNSUPPORTED`, other `4xx` as `WARNING`, and
@@ -192,31 +250,3 @@ definition with its dependencies.
 | CONF061 | `/ActivityDefinition/$apply` | POST | Type-level apply via POST. |
 | CONF062 | `/ActivityDefinition/{id}/$apply` | GET | Instance-level apply via GET. |
 | CONF063 | `/ActivityDefinition/{id}/$apply` | POST | Instance-level apply via POST. |
-
----
-
-## Legacy: `CAP` construct coverage
-
-The retiring parametric suite isolated one CQL construct per family. This table maps
-each construct to the Synthea query that now covers it, so a valid use case is never
-silently dropped — the **not yet ported** rows are the explicit backlog for growing
-the `Q##` set (they are still exercisable via the legacy `execute.py` while
-`cqf_bench/catalog.py` exists).
-
-| Legacy family | CQL construct | Status in the `Q##` set |
-| --- | --- | --- |
-| CAP01 | Unfiltered retrieve + `Count` (retrieve-cost floor) | **Not yet ported** — no unfiltered-count baseline query yet. |
-| CAP02 | Value-set retrieve, membership inside the retrieve | Covered by **Q05** (`Count([Condition: "VS_Dental"])`). |
-| CAP03 | Value-set membership as a post-retrieve `where … in` predicate | Logically equivalent to Q05; the predicate-form variant is **not yet ported**. |
-| CAP04 | `return` projection (materialize a value per resource) | **Not yet ported**. |
-| CAP05 | Tuple populated from another `define` (+ `Coalesce`, nested paths) | **Not yet ported**. |
-| CAP06 | `with`-clause semi-join across resources | Covered by **Q06** (Procedure → `reasonReference` → Condition). |
-| CAP07 | `without`-clause anti-join | **Not yet ported** (anti-join). |
-| CAP08 | Query with `sort by` | **Not yet ported**. |
-| CAP09 | Compound predicate with user function + string/temporal ops | Partially — **Q04** covers a numeric value threshold; the compound function predicate is **not yet ported**. |
-| CAP10 | `exists` over a filtered set (short-circuit) | Covered by **Q01–Q04** (each is `exists` over a coded / value-thresholded set). |
-| CAP11 | `let` binding scoped inside a query | **Not yet ported**. |
-
-For the full historical write-up of each family (CQL, why it's hard, and its
-selectivity bands), see the file history of this page and
-[`cqf_bench/catalog.py`](https://github.com/carreraGroup/cqf-bench/blob/master/cqf_bench/catalog.py).

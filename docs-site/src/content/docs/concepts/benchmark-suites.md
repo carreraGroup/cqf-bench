@@ -3,11 +3,19 @@ title: Benchmark Suites
 description: How suites group scenarios, set defaults, and define HTTP outcome policy.
 ---
 
-A **suite** groups the reference **conformance** probes, sets shared defaults, and
-declares a default HTTP outcome policy. The reference suite is **TPCQF**, defined in
-`bench/scenarios/tpcqf/suite.yaml`. The suite lists **only `CONF###` ids** — the
-Synthea query set is defined in code (`cqf_bench/querycatalog.py`) and run by
-`execute_synthea.py`, not listed here.
+A **suite** groups a set of folder-based scenarios, sets shared defaults, and
+declares an outcome policy. Two suites ship:
+
+- **TPCQF** (`bench/scenarios/tpcqf/suite.yaml`) — the conformance probes; lists
+  **only `CONF###` ids** and is run by `execute_conf.py`.
+- **BZX** (`bench/scenarios/blaze-derived/suite.yaml`) — the ten Blaze-derived
+  correctness anchors `BZX001`–`BZX010`; run by `execute_bzx.py`.
+
+The Synthea query set (`Q01`–`Q09`) is not a suite: it is defined in code
+(`cqf_bench/querycatalog.py`) and run by `execute_synthea.py`. This page describes
+the TPCQF conformance suite in detail; the BZX suite follows the same folder shape,
+with each fixture carrying upstream provenance and a published expected population
+count (see [Test Cases](/cqf-bench/concepts/test-cases/#blaze-derived-anchors-bzx)).
 
 ## Anatomy of a suite
 
@@ -67,10 +75,10 @@ folder. See [Test Cases](/cqf-bench/concepts/test-cases/) for the per-check deta
 - `warmup_requests` — warmup requests issued before timing.
 - `requests_per_patient` — requests issued per synthetic patient.
 
-The `--timeout` flag on `load.py` / `execute_synthea.py` overrides the suite's
-`timeout_seconds` at run time; a scenario's own fields override the suite for that
-scenario. Selectivity is not a suite default — with the Synthea corpus it is
-*measured* per code and targeted by each query (see
+The `--timeout` flag on `execute_conf.py` overrides the suite's `timeout_seconds` at
+run time; a scenario's own fields override the suite for that scenario. Selectivity
+is not a suite default — it applies to the Synthea query set, where it is *measured*
+per code and targeted by each query (see
 [Test Cases](/cqf-bench/concepts/test-cases/#selectivity)).
 
 ## HTTP outcome policy
@@ -88,16 +96,15 @@ A scenario may define its own `expected_http`; otherwise it inherits the suite's
 
 ## Validating a suite
 
-Before running, confirm the suite is well-formed:
+Suite well-formedness is covered by the test suite:
 
 ```bash
-python scripts/validate_scenarios.py --suite bench/scenarios/tpcqf/suite.yaml
+pytest tests/
 ```
 
-The validator checks that every listed conformance folder exists and is
-structurally valid, that the HTTP policy is well-formed, and — importantly — that no
-scenario folder exists on disk without being listed in `scenario_ids` (no silently
-ignored orphans).
+The tests confirm that every listed scenario folder exists and is structurally
+valid, that the HTTP policy is well-formed, and that no scenario folder exists on
+disk without being listed in `scenario_ids` (no silently ignored orphans).
 
 ## Authoring your own
 

@@ -10,6 +10,10 @@ scenarios against one or more engines, normalizes each engine's API differences
 through adapters, validates correctness beyond the HTTP status code, and writes
 reproducible reports.
 
+The methodology is written down as an engine-neutral open standard — the
+[benchmark specification](/cqf-bench/reference/specification/) — so anyone can
+implement it, reproduce the numbers, and criticize the design independently.
+
 ## Who it's for
 
 - **Healthcare interoperability engineers** evaluating or operating CQF servers.
@@ -45,7 +49,7 @@ A normal run moves through three standalone steps that you invoke in sequence:
    the target engine(s) over HTTP. There is no data-generation step: tiling is
    deterministic and happens at load time.
 2. **Execute** (`execute_synthea.py`) — Evaluate the Synthea-native query set
-   (`Q01`–`Q06`) per patient, check each answer against an independent **tally**
+   (`Q01`–`Q09`) per patient, check each answer against an independent **tally**
    answer key, and record timing for correct responses only. Engines run
    sequentially so latency never contends.
 3. **Report** (`report.py`) — Render the per-engine results JSON into a branded
@@ -67,7 +71,8 @@ endpoint you configure).
 | **Engine** | A target server under test, described in an engines config file. |
 | **Adapter** | Per-engine logic that rewrites paths, methods, and payloads. |
 | **Pool** | A small seeded Synthea reference corpus, tiled to any scale at load time; ships an exact, composable answer key. |
-| **Query (`Q##`)** | One CQL construct evaluated per patient over the pool, checked against the tally. |
+| **Query (`Q##`)** | One CQL construct evaluated per patient over the pool, checked against the tally. Nine queries, `Q01`–`Q09`. |
+| **Blaze-derived anchor (`BZX###`)** | A correctness fixture (`BZX001`–`BZX010`) with upstream Blaze provenance and a published expected population count. |
 | **Suite** | The ordered list of `CONF###` conformance probes with shared defaults and HTTP policy. |
 | **Selectivity** | *Measured* per code on the Synthea pool (a continuous 3%→100% spectrum) and targeted by each query; invariant across tiles. |
 | **Result** | The per-query, per-engine outcome plus timing, written to JSON and Markdown. |
@@ -79,14 +84,17 @@ See [Core Concepts](/cqf-bench/concepts/) for the full model.
 CQF Bench distinguishes **conformance** from **capability + performance**:
 
 - **Conformance (`CONF###`)** — Is the endpoint and verb reachable, and does it
-  return a CQF-conformant status code? Untimed, red/green by HTTP class.
+  return a CQF-conformant status code? Untimed, red/green by HTTP class. This tests
+  the REST framework, not CQL capability.
 - **Capability + Performance (`Q##`)** — Does data-backed CQL produce the correct
   result per patient (checked against an independent tally, cross-verified across
   engines), and how fast? Timed **only** on correct responses.
+- **Correctness anchors (`BZX###`)** — Blaze-derived fixtures (`BZX001`–`BZX010`)
+  that pin engine output to a published expected population count with upstream
+  Blaze provenance.
 
 This separation keeps performance numbers honest: a server is never credited with
-fast timing for a response that was wrong or unsupported. (The earlier parametric
-`CAP###` capability suite is being retired in favor of the `Q##` set.)
+fast timing for a response that was wrong or unsupported.
 
 ## Example use cases
 

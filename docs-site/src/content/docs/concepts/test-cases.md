@@ -1,14 +1,14 @@
 ---
 title: Test Cases
-description: The two check kinds — the per-patient Synthea query set and the conformance probes — and how each is defined and scored.
+description: The three check families — the per-patient Synthea query set, the Blaze-derived anchors, and the conformance probes — and how each is defined and scored.
 ---
 
-A **test case** is a single check. CQF Bench runs two kinds, defined in two
-different places.
+A **test case** is a single check. CQF Bench runs three families, defined in
+three different places.
 
 :::tip
-For the full, check-by-check list — the Synthea query set and every `CONF###`
-spec-conformance probe — see the
+For the full, check-by-check list — the Synthea query set, the `BZX###`
+Blaze-derived anchors, and every `CONF###` spec-conformance probe — see the
 [Scenario Catalog](/cqf-bench/reference/scenario-catalog/).
 :::
 
@@ -21,13 +21,15 @@ the CQL produce the correct result per patient, and how fast?
 [`cqf_bench/answerkey.py`](https://github.com/carreraGroup/cqf-bench/blob/master/cqf_bench/answerkey.py)
 and its executable CQL twin in
 [`cqf_bench/querycatalog.py`](https://github.com/carreraGroup/cqf-bench/blob/master/cqf_bench/querycatalog.py)
-(one `Library` named `BenchSynthea`, defines `Q01`…`Q06`). Each query is written
-against **real Synthea codes** at **measured selectivity**, and the CQL mirrors the
-Python predicate exactly.
+(one `Library` named `BenchSynthea`, defines `Q01`…`Q09` plus a `Q05Pop` wrapper).
+Each query is written against **real Synthea codes** at **measured selectivity**, and
+the CQL mirrors the Python predicate exactly.
 
-**How it runs:** `execute_synthea.py` preloads the `Library` + `ValueSet`, then
-evaluates each `define` **per patient** via `GET /Library/{lib}/$evaluate?subject=…`,
-addressing the exact tiled patients the loader created.
+**How it runs:** `execute_synthea.py` preloads the `ValueSet`s, `Library`, and
+`Measure` resources, then evaluates each `define` **per patient** via
+`GET /Library/{lib}/$evaluate?subject=…`, addressing the exact tiled patients the
+loader created. A population mode (`--mode measure`) instead runs
+`POST /Measure/{id}/$evaluate-measure?…reportType=population` over the whole cohort.
 
 **Scoring (differential against the tally):**
 
@@ -46,12 +48,30 @@ so a disagreement is a real defect, not spec ambiguity. See
 **Timing:** recorded **only** for correct requests. A fast wrong answer never
 receives a latency number.
 
-The set spans distinct CQL shapes — simple coded existence (`Q01`–`Q03`), a numeric
-value threshold (`Q04`), a value-set count (`Q05`), and an intra-patient reference
-semi-join (`Q06`) — while keeping every predicate **tally-able** so the oracle stays
-trustworthy. Population `Measure/$evaluate-measure` mode (whole-cohort, Blaze-comparable)
-is a planned follow-on; the answer key already carries the composable
-`population_count` for it.
+The nine queries span distinct CQL shapes — simple coded existence (`Q01`–`Q03`), a
+numeric value threshold (`Q04`), a value-set count (`Q05`), an intra-patient reference
+semi-join (`Q06`), an anti-join (`Q07`), a compound predicate (`Q08`), and an aggregate
+threshold (`Q09`) — while keeping every predicate **tally-able** so the oracle stays
+trustworthy. `Q07`–`Q09` are novel beyond the Blaze-derived set. The answer key carries
+a composable `population_count` for each, so the same queries run whole-cohort under
+`--mode measure` (`Measure/$evaluate-measure`, Blaze-comparable) as well as per patient.
+
+## Blaze-derived anchors (`BZX###`)
+
+**Purpose:** cross-engine correctness anchors carried over from another engine's own
+test suite, so results can be checked against a published ground truth from outside
+CQF Bench.
+
+**Where defined:** ten folder-based fixtures `BZX001`–`BZX010` under
+`bench/scenarios/blaze-derived/`. Each carries its upstream **Blaze provenance**
+(repository, revision, source CQL/data/assertion paths, license) and a **published
+expected population count** in `scenario.yaml`.
+
+**How it runs:** `execute_bzx.py` loads each fixture's bundle into a fresh engine
+state and issues `POST /Measure/{id}/$evaluate-measure?…reportType=population`. A
+`BZX###` **PASS** means the returned `MeasureReport` population count equals the
+published count. Because setup isolation is outside timing, these are treated as
+**correctness-only** — latency is not comparable across engines.
 
 ## Conformance (`CONF###`)
 
@@ -120,14 +140,6 @@ derived and checked.
 Selectivity — the fraction of patients a query matches — is **measured, not
 designed**. `profile.py` fingerprints the pool and reports per-code patient-level
 prevalence across a continuous 3%→100% spectrum, and each query targets a known point
-on it (e.g. `Q01` pain ~100%, `Q03` obesity ~44%, `Q04` body-weight `>100 kg` ~8%).
-Those fractions are invariant across tiles, so the exact expected count at any scale
-is known and asserted on every run.
-
-## Legacy: `CAP###` families
-
-The earlier capability suite was 11 `CAP###` families over a bespoke parametric
-corpus with per-archetype answer keys and `-P`/`-I` (resident/inline) deliveries. It
-is being retired in favor of the query set above. A
-[construct-coverage map](/cqf-bench/reference/scenario-catalog/#legacy-cap-construct-coverage)
-tracks which CQL shapes have been ported so none are lost.
+on it (e.g. `Q01` pain ~100%, `Q02` gingivitis ~78%, `Q03` obesity ~44%, `Q04`
+body-weight `>100 kg` ~8%). Those fractions are invariant across tiles, so the exact
+expected count at any scale is known and asserted on every run.

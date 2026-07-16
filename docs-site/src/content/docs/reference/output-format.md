@@ -37,7 +37,7 @@ machines and merge their JSONs at the `report.py` step.
 
 ### Query result object
 
-Each entry in `scenarios` is one query (`Q01`…`Q06`) evaluated across every
+Each entry in `scenarios` is one query (`Q01`…`Q09`) evaluated across every
 exercised patient:
 
 ```jsonc
@@ -91,12 +91,11 @@ record instead (reusing the conformance bucket the report already understands):
 | `latency_ms` | Latency stats (`p50`, `p95`, `max`, `mean`) over the timed (correct) requests. |
 | `errors` | Up to three human-readable disagreement notes (`<id>: got X want Y`, or `<id>: HTTP nnn`). |
 
-:::note[Legacy parametric records]
-The retiring `execute.py` flow emits a different record shape — `CAP###` capability
-rows (with `delivery`, `band`, `ok`, `correct`) and `CONF###` conformance rows (with
-`conformance`, `http_status`). Both render through the same `report.py`. See
-[Scenario Catalog](/cqf-bench/reference/scenario-catalog/#legacy-cap-construct-coverage).
-:::
+The other test families write results JSON in the same envelope, rendered through
+the same `report.py`: `execute_bzx.py` emits `BZX###` rows (Blaze-derived expected
+vs. reported population counts) and `execute_conf.py` emits `CONF###` conformance
+rows (with `conformance` and `http_status`). See the
+[Scenario Catalog](/cqf-bench/reference/scenario-catalog/).
 
 ## Markdown summary
 

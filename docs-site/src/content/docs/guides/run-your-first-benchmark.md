@@ -10,7 +10,7 @@ completed [Installation](/cqf-bench/installation/).
 ## Goal
 
 Tile the shipped Synthea reference pool to 500 patients, load it into HAPI CQF
-Ruler, run the Synthea-native query set (`Q01`–`Q06`) against it, and produce a
+Ruler, run the Synthea-native query set (`Q01`–`Q09`) against it, and produce a
 report you can read. For the data model behind the pool, see
 [Synthea Corpus & Composability](/cqf-bench/concepts/synthea-corpus/).
 
@@ -94,7 +94,7 @@ python scripts/execute_synthea.py \
   --engine hapi-cqf-ruler-local
 ```
 
-- Evaluates the Synthea-native query set (`Q01`–`Q06`) per patient via
+- Evaluates the Synthea-native query set (`Q01`–`Q09`) per patient via
   `Library/$evaluate`, and checks each answer against the frozen **tally** answer
   key shipped with the pool.
 - Pass the **same** `--pool`, `--scale`, and `--seed` you loaded with, so the runner

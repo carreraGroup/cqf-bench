@@ -11,7 +11,7 @@ from a checkout of the repo.
 
 | Requirement | Notes |
 | --- | --- |
-| **Python 3.9+** | The scripts target 3.9+; CI runs on 3.11. |
+| **Python 3.10+** | The scripts target 3.10+ (`requires-python = ">=3.10"`). |
 | **Git** | To clone the repository. |
 | **Docker** (recommended) | Used to run target engines locally via the tracked `compose.yaml` (Docker Compose). Optional if you point at remote endpoints. |
 
@@ -105,14 +105,18 @@ docker run -d --name hapi-cqf-ruler -p 8081:8080 \
 
 ## 6. Verify your setup
 
-Validate that the scenario suite is well-formed and that all scripts compile:
+Confirm that all scripts compile:
 
 ```bash
-python -m compileall scripts
-python scripts/validate_scenarios.py --suite bench/scenarios/tpcqf/suite.yaml
+python -m compileall scripts cqf_bench
 ```
 
-A successful validation prints `Scenario validation OK: <N> scenarios in <path>`.
+If you have `pytest` installed, you can also run the test suite, which exercises
+the pool, tiling expander, answer key, and scenario families:
+
+```bash
+pytest
+```
 
 :::note
 CQF Bench is invoked via `python scripts/...` from a clone of this repository.

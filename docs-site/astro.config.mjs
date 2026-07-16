@@ -85,7 +85,8 @@ export default defineConfig({
             { label: 'CLI', slug: 'reference/cli' },
             { label: 'Configuration', slug: 'reference/configuration' },
             { label: 'Output Format', slug: 'reference/output-format' },
-            { label: 'Scenario Catalog', slug: 'reference/scenario-catalog' },
+            { label: 'Test Catalog', slug: 'reference/scenario-catalog' },
+            { label: 'Specification', slug: 'reference/specification' },
           ],
         },
         {

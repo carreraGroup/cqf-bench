@@ -19,23 +19,23 @@ For a normal run there are three scripts in sequence: **`load.py` →
 streams it into the engine. Building a pool from Synthea is a
 [maintainer-only](#maintainer-scripts) step.
 
-:::note[Legacy parametric flow]
-The older parametric flow (`generate.py` → `load.py --corpus` → `execute.py`) built
-a bespoke TPC-H-style corpus with an in-code `CAP###` catalog. It is being
-**retired** (Phase D of the Synthea pivot). Those scripts still exist for now; the
-Synthea flow below is the supported path. See
-[Synthea Corpus & Composability](/cqf-bench/concepts/synthea-corpus/).
-:::
+Two more execute scripts run the other test families against an already-loaded
+engine: `execute_bzx.py` for the `BZX###` Blaze-derived correctness anchors and
+`execute_conf.py` for the `CONF###` REST conformance probes. All three write
+results JSON that `report.py` renders. See the
+[Scenario Catalog](/cqf-bench/reference/scenario-catalog/) for what each family
+tests.
 
 ## `load.py`
 
 Load data into engine(s) over HTTP. Prefer `--pool … --scale N`: it tiles a
 shipped Synthea reference pool to N patients at load time and streams it straight
 in — no Synthea run, no intermediate files. (The `--corpus <dir>` form loads an
-already-materialized corpus directory, e.g. from `expand.py` or the legacy
-`generate.py`.) Engines are addressed by their `base_url` (local or remote); there
-is no Docker logic in this script. All **enabled** engines load concurrently by
-default.
+already-materialized corpus directory produced by `expand.py`.) `--pool` and
+`--corpus` are mutually exclusive. `--pool` also accepts a registry tier name
+(`tiny` / `standard` / `blaze`) instead of a directory. Engines are addressed by
+their `base_url` (local or remote); there is no Docker logic in this script. All
+**enabled** engines load concurrently by default.
 
 ```bash
 python scripts/load.py --pool bench/pools/tiny --scale 5000 \
@@ -44,8 +44,8 @@ python scripts/load.py --pool bench/pools/tiny --scale 5000 \
 
 | Flag | Default | Description |
 | --- | --- | --- |
-| `--pool PATH` | _(one of `--pool`/`--corpus`)_ | Reference pool dir, tiled to `--scale` at load time. |
-| `--corpus PATH` | _(one of `--pool`/`--corpus`)_ | Already-materialized corpus dir (from `expand.py` / legacy `generate.py`). |
+| `--pool PATH` | _(one of `--pool`/`--corpus`)_ | Reference pool dir **or** registry tier (`tiny`/`standard`/`blaze`), tiled to `--scale` at load time. |
+| `--corpus PATH` | _(one of `--pool`/`--corpus`)_ | Already-materialized corpus dir (from `expand.py`). Mutually exclusive with `--pool`. |
 | `--scale INT` | **required with `--pool`** | Target patient count to generate by tiling. |
 | `--seed INT` | `0` | Tiling seed (reproducible ids); use with `--pool`. |
 | `--engines PATH` | `bench/config/local.engines.yaml` | Engines config file. |
@@ -55,13 +55,14 @@ python scripts/load.py --pool bench/pools/tiny --scale 5000 \
 
 ## `execute_synthea.py`
 
-Run the Synthea-native query set (`Q01`–`Q06`) per patient via `Library/$evaluate`
-and check every answer against the frozen **tally** answer key. Engines run
-**sequentially** — one finishes before the next — because execute measures latency
-and engines must not contend. Correctness is **differential**: an engine passes a
-query only if it agrees with the tally on every patient; an engine without
-per-patient `Library/$evaluate` surfaces as `UNSUPPORTED`. Writes one results JSON
-per engine: `results/<engine-name>.json`.
+Run the Synthea-native query set (`Q01`–`Q09`) and check every answer against the
+frozen **tally** answer key. The default `--mode per-patient` evaluates each query
+per patient via `Library/$evaluate`; `--mode measure` runs the population form via
+`Measure/$evaluate-measure`. Engines run **sequentially** — one finishes before the
+next — because execute measures latency and engines must not contend. Correctness is
+**differential**: an engine passes a query only if it agrees with the tally on every
+patient; an engine without the requested workload surfaces as `UNSUPPORTED`. Writes
+one results JSON per engine: `results/<engine-name>.json`.
 
 Pass the **same** `--pool`, `--scale`, and `--seed` you loaded with, so the runner
 addresses exactly the patients the loader created.
@@ -81,9 +82,50 @@ python scripts/execute_synthea.py \
 | `--answer-key PATH` | `<pool>/answer-key.json` | Frozen tally answer key. |
 | `--engines PATH` | `bench/config/local.engines.yaml` | Engines config file. |
 | `--engine NAME` | _(all enabled)_ | Run only the named engine(s). Repeatable. For parallel runs across machines, run separate `--engine` invocations and merge with `report.py`. |
+| `--mode {per-patient,measure}` | `per-patient` | Per-patient `Library/$evaluate` or population `Measure/$evaluate-measure`. |
+| `--reset-cache` | _(off)_ | Force a fresh preload of valuesets/libraries/measures. |
 | `--max-patients INT` | _(all)_ | Cap the number of patients exercised (quick runs). |
-| `--timeout SECONDS` | `60` | Per-request timeout in seconds. |
+| `--timeout SECONDS` | `120` | Per-request timeout in seconds. |
 | `--out PATH` | `results` | Output directory for per-engine results JSON. |
+
+## `execute_bzx.py`
+
+Run the `BZX###` Blaze-derived correctness anchors — fixtures imported from
+upstream Blaze `$evaluate-measure` tests, each carrying provenance and a published
+expected population count that a conformant engine must reproduce cross-engine.
+Writes one results JSON per engine.
+
+```bash
+python scripts/execute_bzx.py --engines bench/config/local.engines.yaml
+```
+
+| Flag | Default | Description |
+| --- | --- | --- |
+| `--suite PATH` | `bench/scenarios/blaze-derived` | Directory of `BZX###` fixtures. |
+| `--engines PATH` | `bench/config/local.engines.yaml` | Engines config file. |
+| `--engine NAME` | _(all enabled)_ | Run only the named engine(s). Repeatable. |
+| `--out PATH` | `results` | Output directory for per-engine results JSON. |
+| `--timeout SECONDS` | `120` | Per-request timeout in seconds. |
+
+## `execute_conf.py`
+
+Run the `CONF###` REST conformance probes — folder-based scenarios that issue a
+single request and classify the HTTP status. These test whether the engine
+implements CQF / Clinical-Reasoning REST operations with conformant status codes;
+they are untimed and carry no expected answer.
+
+```bash
+python scripts/execute_conf.py --engines bench/config/local.engines.yaml
+```
+
+| Flag | Default | Description |
+| --- | --- | --- |
+| `--suite PATH` | `bench/scenarios/tpcqf` | Suite directory (folders + `suite.yaml`). |
+| `--engines PATH` | `bench/config/local.engines.yaml` | Engines config file. |
+| `--engine NAME` | _(all enabled)_ | Run only the named engine(s). Repeatable. |
+| `--patient-id NAME` | `p1` | Value substituted for `{patient_id}` in probes. |
+| `--out PATH` | `results` | Output directory for per-engine results JSON. |
+| `--timeout SECONDS` | `30` | Per-request timeout in seconds. |
 
 ## `report.py`
 
@@ -107,31 +149,42 @@ python scripts/report.py \
 | `--dir PATH` | `results` | Directory of results JSON when no files are given. |
 | `--out PATH` | `results/report` | Output path stem; writes `.html` and `.md`. |
 
-There is no engine-management script. Start each target engine yourself with a
-raw `docker run` (or your own orchestration), then point CQF Bench at it by
+There is no engine-management script. Start each target engine yourself with
+`docker compose up` (or your own orchestration), then point CQF Bench at it by
 setting the engine's `base_url` in your engines config.
-
-## `validate_scenarios.py`
-
-Structurally validate the folder-based CONF conformance suite.
-
-```bash
-python scripts/validate_scenarios.py --suite bench/scenarios/tpcqf/suite.yaml
-```
-
-| Flag | Default | Description |
-| --- | --- | --- |
-| `--suite PATH` | `bench/scenarios/tpcqf/suite.yaml` | Suite file (or directory). |
-
-Exit codes: `0` = OK, `1` = validation errors, `2` = suite missing/invalid. Also
-flags scenario folders that exist on disk but aren't listed in `scenario_ids`.
 
 ## Maintainer scripts
 
-These build and inspect a reference pool. **Normal users never run them** — the
-pool ships in the repo (`bench/pools/tiny`) and larger tiers are fetched as
-hash-pinned artifacts. See
+These build, fetch, and inspect a reference pool. **Normal users rarely run them** —
+the `tiny` pool ships in the repo (`bench/pools/tiny`) and larger tiers are fetched
+as hash-pinned artifacts with `fetch_pool.py`. See
 [Synthea Corpus & Composability](/cqf-bench/concepts/synthea-corpus/).
+
+### `fetch_pool.py`
+
+Resolve and download a hosted pool tier from the registry, sha256-verified, into
+the local cache (`~/.cache/cqf-bench/pools`). Both maintainers and users run this
+to obtain the `standard` / `blaze` tiers that don't ship in the repo.
+
+```bash
+python scripts/fetch_pool.py --list          # show tiers + status
+python scripts/fetch_pool.py --tier standard
+```
+
+:::caution
+Only the in-git `tiny` pool is published today. `standard` and `blaze` are declared in
+[`bench/pools/registry.yaml`](https://github.com/carreraGroup/cqf-bench/blob/master/bench/pools/registry.yaml)
+with `published: false`, so fetching them fails with a "not published yet" error until a
+maintainer uploads the artifact and fills in the URL + hashes. Use `--list` to see current
+status.
+:::
+
+| Flag | Default | Description |
+| --- | --- | --- |
+| `--tier NAME` | _(required unless `--list`)_ | Pool tier to resolve (e.g. `tiny` / `standard` / `blaze`). |
+| `--registry PATH` | _(built-in default)_ | Registry file listing tiers and hashes. |
+| `--cache-dir PATH` | `~/.cache/cqf-bench/pools` | Local cache directory. |
+| `--list` | _(off)_ | List registry tiers and exit. |
 
 ### `build_pool.py`
 
@@ -188,6 +241,12 @@ python scripts/expand.py --pool bench/pools/tiny --patients 10000 --out corpus/
 | `--seed INT` | `0` | Tiling seed (reproducible ids). |
 | `--format {ndjson-zst,ndjson-gz,ndjson}` | `ndjson-zst` | Output format. |
 | `--shard-size INT` | `50000` | Patients per shard. |
+
+### `import_blaze_fixtures.py`
+
+Import upstream Blaze `$evaluate-measure` fixtures into `BZX###` scenarios,
+pinning their provenance and license. Used to grow the Blaze-derived correctness
+anchor set. Run `execute_bzx.py` afterward to verify cross-engine.
 
 ## `bootstrap_python_env.sh`
 

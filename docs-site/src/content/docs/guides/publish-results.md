@@ -21,6 +21,17 @@ Two reports against the same `pool_sha256` at the same `(scale, seed)` exercised
 byte-identical data, so any difference is attributable to the engine or environment.
 Record the harness git commit alongside them.
 
+## Full disclosure (conformance to the spec)
+
+CQF Bench is defined by an engine-neutral open standard, the
+[CQL Benchmark Specification](/cqf-bench/reference/specification/). A key rule of the
+spec governs how results may be published: a **conforming** published result must
+report **every** query's outcome — `PASS`, `FAIL`, and `UNSUPPORTED` alike. Omitting
+unfavorable rows (a failed correctness check, or an operation the engine does not
+support) puts a published result **out of conformance**. Because the per-engine JSON
+already records every attempted query, publishing it whole satisfies the rule by
+default; the disclosure obligation is on any hand-curated summary derived from it.
+
 ## Recommended publishing bundle
 
 When you publish results, include:
