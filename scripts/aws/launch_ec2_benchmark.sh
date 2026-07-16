@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# ⚠️ PENDING pool-flow update: this targets the retired parametric generate.py flow.
-# The corpus is now a Synthea pool (bench/pools/) tiled at load time:
-#   load.py --pool <dir> --scale N  +  execute_synthea.py  +  report.py
-# This EC2 automation is being reworked + AWS-tested separately (see docs/AWS_FORMAL_BENCHMARK_WORKFLOW.md).
+# ⚠️ Pool-flow launcher. Each instance downloads the harness (which carries the in-repo
+# tiny pool), resolves a Synthea pool, and tiles it to N patients at load time:
+#   load.py --pool <dir> --scale N  +  execute_synthea.py --pool <dir> --scale N  +  report.py
+# Forward --pool-tier / --pool-s3 to select a larger pool. See docs/AWS_FORMAL_BENCHMARK_WORKFLOW.md.
 set -euo pipefail
 
 usage() {
@@ -29,12 +29,18 @@ Engine images:
   --mercury-image IMAGE         Required when --engine mercury
   --ruler-image IMAGE           Optional, default alphora/cqf-ruler:latest
 
+Pool options:
+  --pool-tier NAME              Registry tier resolved on-instance (e.g. standard | blaze)
+  --pool-s3 KEY                 S3 key (relative to PREFIX) of a staged pool tarball,
+                                e.g. pools/standard.tar.gz
+                                (default when neither is given: in-harness bench/pools/tiny)
+
 Benchmark options:
   --repetitions N               Fresh load+execute repetitions per scale (default: 1)
-  --select SELECT               execute.py selector (default: all)
-  --max-patients N              Optional execute.py --max-patients
+  --mode MODE                   per-patient | measure (default: per-patient)
+  --max-patients N              Optional execute_synthea --max-patients
   --load-timeout SECONDS        default 300
-  --execute-timeout SECONDS     default 60
+  --execute-timeout SECONDS     default 120
 
 Instance options:
   --market MODE                 on-demand | spot (default: on-demand)
@@ -75,10 +81,12 @@ SCALES_CSV=""
 MERCURY_IMAGE=""
 RULER_IMAGE="alphora/cqf-ruler:latest"
 REPETITIONS="1"
-SELECT_EXPR="all"
+MODE="per-patient"
 MAX_PATIENTS=""
 LOAD_TIMEOUT="300"
-EXECUTE_TIMEOUT="60"
+EXECUTE_TIMEOUT="120"
+POOL_TIER=""
+POOL_S3=""
 MARKET="on-demand"
 KEY_NAME=""
 ROOT_VOLUME_GB="300"
@@ -144,8 +152,16 @@ while [[ $# -gt 0 ]]; do
       REPETITIONS="${2:-}"
       shift 2
       ;;
-    --select)
-      SELECT_EXPR="${2:-}"
+    --mode)
+      MODE="${2:-}"
+      shift 2
+      ;;
+    --pool-tier)
+      POOL_TIER="${2:-}"
+      shift 2
+      ;;
+    --pool-s3)
+      POOL_S3="${2:-}"
       shift 2
       ;;
     --max-patients)
@@ -214,8 +230,12 @@ done
 [[ "${#INSTANCE_TYPES[@]}" -gt 0 ]] || die "at least one --instance-type is required"
 [[ "${ENGINE}" == "mercury" || "${ENGINE}" == "hapi-cqf-ruler" ]] || die "--engine must be mercury or hapi-cqf-ruler"
 [[ "${MARKET}" == "on-demand" || "${MARKET}" == "spot" ]] || die "--market must be on-demand or spot"
+[[ "${MODE}" == "per-patient" || "${MODE}" == "measure" ]] || die "--mode must be per-patient or measure"
 if [[ "${ENGINE}" == "mercury" && -z "${MERCURY_IMAGE}" ]]; then
   die "--mercury-image is required when --engine mercury"
+fi
+if [[ -n "${POOL_TIER}" && -n "${POOL_S3}" ]]; then
+  die "--pool-tier and --pool-s3 are mutually exclusive"
 fi
 
 require_cmd aws
@@ -243,9 +263,11 @@ bash scripts/aws/ec2_benchmark_runner.sh \
   --engine $(shell_quote "${ENGINE}") \
   --scales $(shell_quote "${SCALES_CSV}") \
   --repetitions $(shell_quote "${REPETITIONS}") \
-  --select $(shell_quote "${SELECT_EXPR}") \
+  --mode $(shell_quote "${MODE}") \
   --load-timeout $(shell_quote "${LOAD_TIMEOUT}") \
   --execute-timeout $(shell_quote "${EXECUTE_TIMEOUT}") \
+  $( [[ -n "${POOL_TIER}" ]] && printf -- '--pool-tier %q ' "${POOL_TIER}" )\
+  $( [[ -n "${POOL_S3}" ]] && printf -- '--pool-s3 %q ' "${POOL_S3}" )\
   $( [[ -n "${MAX_PATIENTS}" ]] && printf -- '--max-patients %q ' "${MAX_PATIENTS}" )\
   $( [[ -n "${STAGE_DEVICE}" ]] && printf -- '--stage-device %q ' "${STAGE_DEVICE}" )\
   $( [[ -n "${DOCKER_CPUS}" ]] && printf -- '--docker-cpus %q ' "${DOCKER_CPUS}" )\

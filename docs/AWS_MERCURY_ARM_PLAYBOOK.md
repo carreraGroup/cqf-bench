@@ -1,12 +1,5 @@
 # AWS Mercury Benchmark Playbook (ARM / Amazon Linux 2023)
 
-> ⚠️ **Pending pool-flow update.** Command blocks below still use the retired
-> `scripts/generate.py`/`scripts/execute.py`. The corpus is now a Synthea pool tiled at
-> load time — use `scripts/load.py --pool <dir> --scale N` + `scripts/execute_synthea.py`
-> (see [AWS_BENCHMARK_RUNBOOK.md](../AWS_BENCHMARK_RUNBOOK.md)). This ARM automation is being
-> reworked + tested separately.
-
-
 This playbook is the recommended path for running `cqf-bench` against **Mercury** on **AWS EC2**.
 
 It is intentionally explicit and command-by-command.
@@ -88,6 +81,18 @@ export EC2_AMI_ID="ami-xxxxxxxx"
 export SSH_KEY_PATH="$HOME/.ssh/your-keypair.pem"
 ```
 
+Benchmark data is described by a **reference pool** plus a **scale**, not by a
+pre-generated corpus. Set these on the **EC2 instance** (the pool path is
+repo-relative, so it resolves the same way locally and on the instance):
+
+```bash
+# In-repo reference pool — ships inside the cqf-bench tarball, nothing to stage.
+export POOL_DIR="$HOME/src/cqf-bench/bench/pools/tiny"
+
+# Target patient count for a run. Loading and executing must use the same value.
+export SCALE=1000
+```
+
 You will also need:
 
 - Mercury source at `/Users/angelo/mercury-r`
@@ -118,35 +123,56 @@ tar -czf cqf-bench.tar.gz cqf-bench
 aws s3 cp cqf-bench.tar.gz "s3://${AWS_BUCKET}/${AWS_PREFIX}/artifacts/cqf-bench.tar.gz" --region "${AWS_REGION}"
 ```
 
-## 1.3 Pre-generate benchmark data locally
+## 1.3 Benchmark data — nothing to pre-generate
 
-If you want to avoid data generation on EC2, generate locally and upload the result.
+There is **no per-scale data generation step**. Benchmark data comes from a single
+Synthea **reference pool** that is tiled deterministically to `N` patients **at load
+time**. Scale is a runtime argument, not a build artifact.
 
-Run on your **local machine**:
+The in-repo pool `bench/pools/tiny` (~300 patients) ships inside the `cqf-bench`
+source tarball you uploaded in step 1.2, so for most runs **there is nothing extra to
+stage** — the pool is already on the instance once you unpack `cqf-bench`.
+
+Because tiling is deterministic and predicate-preserving, a scale-`N` run reuses the
+pool's frozen answer key: `answer(N) = k · answer(pool)`, where `k` is the tiling
+factor. No per-scale oracle has to be regenerated, and the same `--scale`/`--seed`
+pair always reproduces the same dataset.
+
+If you need a larger pool than `tiny`, there are two options:
+
+**Option A — fetch a hash-pinned tier on the instance.** Requires outbound network
+access from the instance to the pool host:
 
 ```bash
-cd /Users/angelo/cqf-bench
-python3 scripts/generate.py \
-  --out /tmp/cqf-bench-scale1000 \
-  --scale 1000
+python3 scripts/fetch_pool.py --list            # show available tiers
+python3 scripts/fetch_pool.py --tier standard   # downloads + sha256-verifies + caches
 ```
 
-Then package and upload:
+Pools are cached under `~/.cache/cqf-bench/pools`, and `--pool standard` resolves the
+tier by name from then on.
+
+**Option B — build a pool and stage it to S3.** Maintainer path, useful when the
+instance has no outbound access to the pool host. Build locally from Synthea output:
+
+```bash
+python3 scripts/build_pool.py \
+  --fhir-dir /path/to/synthea/output/fhir \
+  --out /tmp/pool-standard \
+  --synthea-version 3.2.0 \
+  --seed 1 \
+  --region Massachusetts
+```
+
+Then package and upload it alongside the other artifacts:
 
 ```bash
 cd /tmp
-tar -czf cqf-bench-scale1000.tar.gz cqf-bench-scale1000
-aws s3 cp cqf-bench-scale1000.tar.gz "s3://${AWS_BUCKET}/${AWS_PREFIX}/generated/cqf-bench-scale1000.tar.gz" --region "${AWS_REGION}"
+tar -czf pool-standard.tar.gz pool-standard
+aws s3 cp pool-standard.tar.gz "s3://${AWS_BUCKET}/${AWS_PREFIX}/pools/pool-standard.tar.gz" --region "${AWS_REGION}"
 ```
 
-Repeat for any other scales you want, for example:
-
-- `100`
-- `1000`
-- `10000`
-- `100000`
-
-Each generated corpus tarball is the **input** for creating a Mercury data snapshot for the same scale.
+On the instance, download and unpack it like any other tarball, then point `POOL_DIR`
+at the extracted directory.
 
 ---
 
@@ -476,21 +502,19 @@ Examples:
 
 This section shows how to create the **first** Mercury data snapshot for a scale.
 
-## 7.1 Download a pre-generated corpus
+## 7.1 Confirm the reference pool is present
 
-Example for `scale=1000`:
-
-```bash
-cd "$HOME/artifacts"
-aws s3 cp "s3://${AWS_BUCKET}/${AWS_PREFIX}/generated/cqf-bench-scale1000.tar.gz" .
-tar -xzf cqf-bench-scale1000.tar.gz
-```
-
-This should produce:
+The pool ships inside the `cqf-bench` tarball, so nothing needs downloading:
 
 ```bash
-ls -lah "$HOME/artifacts/cqf-bench-scale1000"
+export POOL_DIR="$HOME/src/cqf-bench/bench/pools/tiny"
+export SCALE=1000
+ls -lah "$POOL_DIR"
 ```
+
+You should see `manifest.json` and `answer-key.json`. To snapshot a scale larger than
+the `tiny` pool comfortably supports, fetch or stage a bigger pool first (see 1.3) and
+point `POOL_DIR` at it.
 
 ## 7.2 Start Mercury with an empty data directory
 
@@ -514,14 +538,21 @@ source .venv/bin/activate
 
 ## 7.5 Load the scale data into Mercury
 
+`--pool` tiles the reference pool to `--scale` patients and streams the result straight
+into the engine — no intermediate corpus is materialized on disk.
+
 ```bash
 python3 scripts/load.py \
-  --corpus "$HOME/artifacts/cqf-bench-scale1000" \
+  --pool "$POOL_DIR" \
+  --scale "$SCALE" \
   --engines bench/config/aws.mercury.local.yaml \
   --engine mercury-local
 ```
 
 At this point Mercury has built the on-disk RocksDB state for `scale=1000`.
+
+Record the `--scale` and `--seed` used (seed defaults to `0`). Any later run against
+this snapshot must pass the same values.
 
 ## 7.6 Stop Mercury cleanly before snapshotting
 
@@ -551,14 +582,21 @@ aws s3 cp \
   --region "${AWS_REGION}"
 ```
 
-## 7.9 Optional: also archive the generated corpus beside it
+## 7.9 Record the pool identity beside the snapshot
 
-This is useful because future execute-only runs still need the generated corpus tree for scenario metadata and inline payloads.
+Execute-only runs read scenario metadata and the answer key from the **pool**, which
+already ships with `cqf-bench` — there is no corpus tree to archive. What matters is
+that a snapshot is only valid for the exact pool, scale, and seed that built it, so
+note them next to the artifact:
 
 ```bash
+cat > "$HOME/run/mercury-rocksdb-scale1000.meta.json" <<EOF
+{"pool": "bench/pools/tiny", "scale": ${SCALE}, "seed": 0}
+EOF
+
 aws s3 cp \
-  "$HOME/artifacts/cqf-bench-scale1000.tar.gz" \
-  "s3://${AWS_BUCKET}/${AWS_PREFIX}/generated/cqf-bench-scale1000.tar.gz" \
+  "$HOME/run/mercury-rocksdb-scale1000.meta.json" \
+  "s3://${AWS_BUCKET}/${AWS_PREFIX}/rocksdb/mercury-rocksdb-scale1000.meta.json" \
   --region "${AWS_REGION}"
 ```
 
@@ -584,14 +622,13 @@ using matching names like:
 
 This is the recommended **fast** path for repeat runs.
 
-## 8.1 Download the generated corpus
+## 8.1 Set the pool and scale
 
-Example for `scale=1000`:
+Use the same pool, scale, and seed that produced the snapshot (see 7.9):
 
 ```bash
-cd "$HOME/artifacts"
-aws s3 cp "s3://${AWS_BUCKET}/${AWS_PREFIX}/generated/cqf-bench-scale1000.tar.gz" .
-tar -xzf cqf-bench-scale1000.tar.gz
+export POOL_DIR="$HOME/src/cqf-bench/bench/pools/tiny"
+export SCALE=1000
 ```
 
 ## 8.2 Download the Mercury RocksDB snapshot
@@ -630,19 +667,25 @@ source .venv/bin/activate
 
 ## 8.6 Run execute only
 
-Because Mercury is already preloaded from the restored RocksDB state, you can skip `load` and go straight to `execute`.
+Because Mercury is already preloaded from the restored RocksDB state, you can skip
+`load.py` and go straight to execution. The `--scale`/`--seed` must match the load that
+built the snapshot, so the frozen answer key lines up with the data in RocksDB.
 
 ```bash
-python3 scripts/execute.py \
-  --corpus "$HOME/artifacts/cqf-bench-scale1000" \
+export OUTDIR="$HOME/results/scale1000"
+
+python3 scripts/execute_synthea.py \
+  --pool "$POOL_DIR" \
+  --scale "$SCALE" \
   --engines bench/config/aws.mercury.local.yaml \
   --engine mercury-local \
-  --select all
-python3 scripts/report.py
+  --out "$OUTDIR"
+
+python3 scripts/report.py --dir "$OUTDIR" --out "$OUTDIR/report"
 ```
 
-Results are written to `results/mercury-local.json`; `report.py` renders
-`results/report.html` and `results/report.md`.
+This runs the full `Q01`–`Q09` set. Raw results land in `$OUTDIR`; `report.py` renders
+`report.html` and `report.md` under `$OUTDIR/report`.
 
 ## 8.7 Upload results
 
@@ -656,24 +699,19 @@ aws s3 cp \
 
 ---
 
-# Part 9 — Run a benchmark from a generated corpus with live load
+# Part 9 — Run a benchmark from the reference pool with live load
 
 This is slower than restoring a RocksDB snapshot, but it is still useful when creating the first snapshot.
 
-## 9.1 Download a pre-generated corpus
+## 9.1 Set the pool and scale
 
-Example for `scale=1000`:
-
-```bash
-cd "$HOME/artifacts"
-aws s3 cp "s3://${AWS_BUCKET}/${AWS_PREFIX}/generated/cqf-bench-scale1000.tar.gz" .
-tar -xzf cqf-bench-scale1000.tar.gz
-```
-
-This should produce:
+The pool ships with `cqf-bench`, so there is nothing to download:
 
 ```bash
-ls -lah "$HOME/artifacts/cqf-bench-scale1000"
+export POOL_DIR="$HOME/src/cqf-bench/bench/pools/tiny"
+export SCALE=1000
+export OUTDIR="$HOME/results/scale1000"
+ls -lah "$POOL_DIR"
 ```
 
 ## 9.2 Start Mercury
@@ -699,26 +737,31 @@ source .venv/bin/activate
 
 ```bash
 python3 scripts/load.py \
-  --corpus "$HOME/artifacts/cqf-bench-scale1000" \
+  --pool "$POOL_DIR" \
+  --scale "$SCALE" \
   --engines bench/config/aws.mercury.local.yaml \
   --engine mercury-local
 ```
 
 ## 9.6 Execute the benchmark
 
+`--scale` and `--seed` must match the load above.
+
 ```bash
-python3 scripts/execute.py \
-  --corpus "$HOME/artifacts/cqf-bench-scale1000" \
+python3 scripts/execute_synthea.py \
+  --pool "$POOL_DIR" \
+  --scale "$SCALE" \
   --engines bench/config/aws.mercury.local.yaml \
   --engine mercury-local \
-  --select all
-python3 scripts/report.py
+  --out "$OUTDIR"
+
+python3 scripts/report.py --dir "$OUTDIR" --out "$OUTDIR/report"
 ```
 
 ## 9.7 Inspect the results
 
 ```bash
-find "$HOME/results/scale1000" -maxdepth 1 -type f | sort
+find "$OUTDIR" -maxdepth 2 -type f | sort
 ```
 
 You should see artifacts like:
@@ -802,7 +845,8 @@ You already have:
   - Rust installed
   - Python virtualenv created
   - Mercury source already present, or Mercury binary already built
-- generated corpus tarballs already uploaded to S3
+  - the `cqf-bench` repo (and therefore the in-repo reference pool) already present
+- Mercury RocksDB snapshots already uploaded to S3, one per scale
 
 ## Fast-run sequence
 
@@ -816,12 +860,14 @@ Use the same `aws ec2 run-instances` command as above.
 ssh -i "${SSH_KEY_PATH}" ec2-user@"${INSTANCE_IP}"
 ```
 
-### 12.3 Download the prepared corpus
+### 12.3 Set the pool and scale
+
+The pool is already on the AMI inside the `cqf-bench` tree — nothing to download:
 
 ```bash
-cd "$HOME/artifacts"
-aws s3 cp "s3://${AWS_BUCKET}/${AWS_PREFIX}/generated/cqf-bench-scale1000.tar.gz" .
-tar -xzf cqf-bench-scale1000.tar.gz
+export POOL_DIR="$HOME/src/cqf-bench/bench/pools/tiny"
+export SCALE=1000
+export OUTDIR="$HOME/results/scale1000"
 ```
 
 ### 12.4 Download and restore the prepared Mercury RocksDB snapshot
@@ -846,12 +892,14 @@ tar -xzf "$HOME/run/mercury-rocksdb-scale1000.tar.gz" -C "$HOME/run"
 cd "$HOME/src/cqf-bench"
 source .venv/bin/activate
 
-python3 scripts/execute.py \
-  --corpus "$HOME/artifacts/cqf-bench-scale1000" \
+python3 scripts/execute_synthea.py \
+  --pool "$POOL_DIR" \
+  --scale "$SCALE" \
   --engines bench/config/aws.mercury.local.yaml \
   --engine mercury-local \
-  --select all
-python3 scripts/report.py
+  --out "$OUTDIR"
+
+python3 scripts/report.py --dir "$OUTDIR" --out "$OUTDIR/report"
 ```
 
 ### 12.7 Push results and terminate
@@ -894,12 +942,16 @@ sudo mount /dev/nvme1n1 /mnt/nvme
 sudo chown ec2-user:ec2-user /mnt/nvme
 ```
 
-## 13.4 Restore generated corpus onto NVMe
+## 13.4 Benchmark data needs no NVMe staging
+
+What this experiment moves onto NVMe is **Mercury's data directory**, not the input
+data. The reference pool is read once and streamed in at load time, so it stays where
+it is in the `cqf-bench` tree:
 
 ```bash
-cd /mnt/nvme
-aws s3 cp "s3://${AWS_BUCKET}/${AWS_PREFIX}/generated/cqf-bench-scale1000.tar.gz" .
-tar -xzf cqf-bench-scale1000.tar.gz
+export POOL_DIR="$HOME/src/cqf-bench/bench/pools/tiny"
+export SCALE=1000
+export OUTDIR="$HOME/results/scale1000-nvme"
 ```
 
 ## 13.5 Restore the Mercury RocksDB snapshot onto NVMe
@@ -920,10 +972,21 @@ tar -xzf mercury-rocksdb-scale1000.tar.gz
 
 ## 13.7 Run execute against the NVMe-backed Mercury
 
-Use the same `execute` command pattern as before, but point `--corpus` to:
+Use exactly the same execute command as the EBS run — same pool, same scale, same
+seed. The only variable under test is where Mercury's data directory lives:
 
 ```bash
-/mnt/nvme/cqf-bench-scale1000
+cd "$HOME/src/cqf-bench"
+source .venv/bin/activate
+
+python3 scripts/execute_synthea.py \
+  --pool "$POOL_DIR" \
+  --scale "$SCALE" \
+  --engines bench/config/aws.mercury.local.yaml \
+  --engine mercury-local \
+  --out "$OUTDIR"
+
+python3 scripts/report.py --dir "$OUTDIR" --out "$OUTDIR/report"
 ```
 
 ---
@@ -940,7 +1003,7 @@ Use identical:
 
 - Mercury source revision
 - `cqf-bench` source revision
-- generated corpus
+- reference pool, `--scale`, and `--seed`
 - benchmark command
 
 ## Optional NVMe follow-up
@@ -963,4 +1026,4 @@ This tells you how much of Mercury’s behavior is storage-bound versus CPU/memo
   - `cqf-bench` source revision
   - EC2 instance family
   - Amazon Linux version
-  - generated corpus artifact
+  - reference pool (`pool_sha256` from its `manifest.json`), plus `--scale` and `--seed`

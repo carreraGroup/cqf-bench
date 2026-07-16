@@ -1,20 +1,21 @@
 #!/usr/bin/env bash
-# ⚠️ PENDING pool-flow update: this targets the retired parametric generate.py flow.
-# The corpus is now a Synthea pool (bench/pools/) tiled at load time:
-#   load.py --pool <dir> --scale N  +  execute_synthea.py  +  report.py
-# This EC2 automation is being reworked + AWS-tested separately (see docs/AWS_FORMAL_BENCHMARK_WORKFLOW.md).
+# ⚠️ Pool-flow runner. There is NO per-scale corpus download. A single Synthea reference
+# POOL is resolved ONCE, then tiled to N patients AT LOAD TIME for every scale:
+#   load.py --pool <dir> --scale N  +  execute_synthea.py --pool <dir> --scale N  +  report.py
+# The pool is the in-harness bench/pools/tiny by default, a registry tier (--pool-tier),
+# or a staged S3 tarball (--pool-s3). See docs/AWS_FORMAL_BENCHMARK_WORKFLOW.md.
 set -euo pipefail
 
 usage() {
   cat <<'EOF'
 Usage: scripts/aws/ec2_benchmark_runner.sh [options]
 
-Runs on an EC2 instance. Installs host dependencies, downloads a pre-generated
-corpus from S3, starts one benchmark engine, loads data, executes CQF Bench,
-renders a report, uploads artifacts back to S3, and exits.
+Runs on an EC2 instance. Installs host dependencies, resolves a Synthea pool once,
+starts one benchmark engine, tiles the pool to each scale at load time, executes the
+CQF Bench query set, renders a report, uploads artifacts back to S3, and exits.
 
 Required:
-  --bucket BUCKET              S3 bucket with uploaded corpora/harness artifacts
+  --bucket BUCKET              S3 bucket with uploaded harness (+ optional pool) artifacts
   --prefix PREFIX              S3 key prefix used by upload_benchmark_assets.sh
   --region REGION              AWS region
   --run-id ID                  Logical run id (used in S3 result paths)
@@ -26,12 +27,19 @@ Engine images:
   --ruler-image IMAGE          Optional for hapi-cqf-ruler
                                (default: alphora/cqf-ruler:latest)
 
+Pool selection (resolved once, tiled per scale):
+  --pool-tier NAME             Registry tier resolved on-instance via fetch_pool.py
+                               (downloads + sha256-verifies + caches). e.g. standard | blaze
+  --pool-s3 KEY               S3 key (relative to PREFIX) of a staged pool tarball to
+                               download + extract, e.g. pools/standard.tar.gz
+                               (default when neither is given: in-harness bench/pools/tiny)
+
 Benchmark behavior:
   --repetitions N              Fresh load+execute repetitions per scale (default: 1)
-  --select SELECT              execute.py selector (default: all)
-  --max-patients N             Optional execute.py --max-patients
+  --mode MODE                  execute_synthea mode: per-patient | measure (default: per-patient)
+  --max-patients N             Optional execute_synthea --max-patients
   --load-timeout SECONDS       load.py timeout (default: 300)
-  --execute-timeout SECONDS    execute.py timeout (default: 60)
+  --execute-timeout SECONDS    execute_synthea.py timeout (default: 120)
 
 Host / staging:
   --stage-root DIR             Local working root (default: /benchmark)
@@ -44,6 +52,9 @@ Docker:
 
 Uploads results under:
   s3://BUCKET/PREFIX/results/RUN_ID/
+
+Note: --scale and --seed are matched automatically between load.py and execute_synthea.py
+so the tiling (and its frozen answer key) is identical across the load and the run.
 EOF
 }
 
@@ -68,10 +79,12 @@ SCALES_CSV=""
 MERCURY_IMAGE=""
 RULER_IMAGE="alphora/cqf-ruler:latest"
 REPETITIONS="1"
-SELECT_EXPR="all"
+MODE="per-patient"
 MAX_PATIENTS=""
 LOAD_TIMEOUT="300"
-EXECUTE_TIMEOUT="60"
+EXECUTE_TIMEOUT="120"
+POOL_TIER=""
+POOL_S3=""
 STAGE_ROOT="/benchmark"
 STAGE_DEVICE=""
 KEEP_STAGE="0"
@@ -116,8 +129,16 @@ while [[ $# -gt 0 ]]; do
       REPETITIONS="${2:-}"
       shift 2
       ;;
-    --select)
-      SELECT_EXPR="${2:-}"
+    --mode)
+      MODE="${2:-}"
+      shift 2
+      ;;
+    --pool-tier)
+      POOL_TIER="${2:-}"
+      shift 2
+      ;;
+    --pool-s3)
+      POOL_S3="${2:-}"
       shift 2
       ;;
     --max-patients)
@@ -169,8 +190,12 @@ done
 [[ -n "${ENGINE}" ]] || die "--engine is required"
 [[ -n "${SCALES_CSV}" ]] || die "--scales is required"
 [[ "${ENGINE}" == "mercury" || "${ENGINE}" == "hapi-cqf-ruler" ]] || die "--engine must be mercury or hapi-cqf-ruler"
+[[ "${MODE}" == "per-patient" || "${MODE}" == "measure" ]] || die "--mode must be per-patient or measure"
 if [[ "${ENGINE}" == "mercury" && -z "${MERCURY_IMAGE}" ]]; then
   die "--mercury-image is required when --engine mercury"
+fi
+if [[ -n "${POOL_TIER}" && -n "${POOL_S3}" ]]; then
+  die "--pool-tier and --pool-s3 are mutually exclusive"
 fi
 
 LOG_ROOT="/var/log/cqf-bench"
@@ -183,10 +208,12 @@ IFS=',' read -r -a SCALES <<< "${SCALES_CSV}"
 [[ "${#SCALES[@]}" -gt 0 ]] || die "no scales parsed from --scales"
 
 RESULTS_ROOT="${STAGE_ROOT}/results/${RUN_ID}"
-CORPUS_ROOT="${STAGE_ROOT}/corpora"
+POOL_STAGE_ROOT="${STAGE_ROOT}/pools"
 DATA_ROOT="${STAGE_ROOT}/data"
 WORK_ROOT="${STAGE_ROOT}/work"
 ENGINE_YAML="${WORK_ROOT}/aws.engine.yaml"
+POOL_DIR=""
+POOL_SEED="0"
 
 TOKEN=""
 INSTANCE_ID=""
@@ -231,7 +258,7 @@ prepare_stage_root() {
     mount "${STAGE_DEVICE}" "${STAGE_ROOT}"
   fi
 
-  mkdir -p "${STAGE_ROOT}" "${CORPUS_ROOT}" "${DATA_ROOT}" "${WORK_ROOT}" "${RESULTS_ROOT}"
+  mkdir -p "${STAGE_ROOT}" "${POOL_STAGE_ROOT}" "${DATA_ROOT}" "${WORK_ROOT}" "${RESULTS_ROOT}"
 }
 
 bootstrap_python_env() {
@@ -365,24 +392,33 @@ prepare_engine_image() {
   ENGINE_IMAGE_DIGEST="$(docker image inspect "$(engine_image)" --format '{{join .RepoDigests ","}}' 2>/dev/null || true)"
 }
 
-download_corpus() {
-  local scale="$1"
-  local tarball="${CORPUS_ROOT}/scale-${scale}.tar.gz"
-  local corpus_dir="${CORPUS_ROOT}/scale-${scale}"
-
-  if [[ -f "${corpus_dir}/manifest.json" ]]; then
-    echo "Corpus scale=${scale} already present at ${corpus_dir}"
-    return 0
+resolve_pool() {
+  # Resolves POOL_DIR ONCE (not per scale): a registry tier, a staged S3 tarball, or the
+  # in-harness tiny pool. Every scale tiles this same frozen pool + answer key.
+  if [[ -n "${POOL_TIER}" ]]; then
+    echo "Resolving pool tier '${POOL_TIER}' via fetch_pool.py"
+    POOL_DIR="$(
+      cd "${REPO_ROOT}"
+      ./.venv/bin/python scripts/fetch_pool.py --tier "${POOL_TIER}"
+    )"
+  elif [[ -n "${POOL_S3}" ]]; then
+    local base tarball
+    base="$(basename "${POOL_S3}")"
+    tarball="${POOL_STAGE_ROOT}/${base}"
+    echo "Downloading staged pool s3://${BUCKET}/${PREFIX}/${POOL_S3}"
+    aws s3 cp "s3://${BUCKET}/${PREFIX}/${POOL_S3}" "${tarball}" --region "${REGION}"
+    tar -xzf "${tarball}" -C "${POOL_STAGE_ROOT}"
+    # The tarball contains a single top-level pool dir; locate the one with a manifest.
+    POOL_DIR="$(find "${POOL_STAGE_ROOT}" -maxdepth 2 -name manifest.json -print -quit)"
+    [[ -n "${POOL_DIR}" ]] || die "no manifest.json found after extracting ${base}"
+    POOL_DIR="$(dirname "${POOL_DIR}")"
+  else
+    echo "Using in-harness pool bench/pools/tiny"
+    POOL_DIR="${REPO_ROOT}/bench/pools/tiny"
   fi
 
-  echo "Downloading corpus scale=${scale}"
-  aws s3 cp \
-    "s3://${BUCKET}/${PREFIX}/corpora/scale-${scale}.tar.gz" \
-    "${tarball}" \
-    --region "${REGION}"
-
-  rm -rf "${corpus_dir}"
-  tar -xzf "${tarball}" -C "${CORPUS_ROOT}"
+  [[ -f "${POOL_DIR}/manifest.json" ]] || die "resolved pool has no manifest.json: ${POOL_DIR}"
+  echo "Pool resolved: ${POOL_DIR}"
 }
 
 engine_name() {
@@ -417,7 +453,7 @@ write_metadata() {
   local load_seconds="$5"
   local execute_seconds="$6"
   local report_seconds="$7"
-  local corpus_dir="$8"
+  local pool_dir="$8"
   local image_digest="$9"
 
   jq -n \
@@ -432,8 +468,9 @@ write_metadata() {
     --arg ami_id "${AMI_ID}" \
     --arg availability_zone "${AVAILABILITY_ZONE}" \
     --arg stage_root "${STAGE_ROOT}" \
-    --arg corpus_dir "${corpus_dir}" \
-    --arg select_expr "${SELECT_EXPR}" \
+    --arg pool_dir "${pool_dir}" \
+    --arg mode "${MODE}" \
+    --argjson seed "${POOL_SEED}" \
     --argjson scale "${scale}" \
     --argjson repetition "${repetition}" \
     --argjson load_seconds "${load_seconds}" \
@@ -452,8 +489,9 @@ write_metadata() {
       ami_id: $ami_id,
       availability_zone: $availability_zone,
       stage_root: $stage_root,
-      corpus_dir: $corpus_dir,
-      select: $select_expr,
+      pool_dir: $pool_dir,
+      mode: $mode,
+      seed: $seed,
       scale: $scale,
       repetition: $repetition,
       status: $status,
@@ -468,7 +506,6 @@ write_metadata() {
 run_one_repetition() {
   local scale="$1"
   local repetition="$2"
-  local corpus_dir="${CORPUS_ROOT}/scale-${scale}"
   local rep_root="${RESULTS_ROOT}/scale-${scale}/repetition-${repetition}"
   local rep_results="${rep_root}/results"
   local rep_report="${rep_root}/report"
@@ -499,7 +536,9 @@ run_one_repetition() {
   (
     cd "${REPO_ROOT}"
     ./.venv/bin/python scripts/load.py \
-      --corpus "${corpus_dir}" \
+      --pool "${POOL_DIR}" \
+      --scale "${scale}" \
+      --seed "${POOL_SEED}" \
       --engines "${ENGINE_YAML}" \
       --engine "$(engine_name)" \
       --timeout "${LOAD_TIMEOUT}"
@@ -513,30 +552,19 @@ run_one_repetition() {
   else
     start_ts="$(date +%s)"
     set +e
-    if [[ -n "${MAX_PATIENTS}" ]]; then
-      (
-        cd "${REPO_ROOT}"
-        ./.venv/bin/python scripts/execute.py \
-          --corpus "${corpus_dir}" \
-          --engines "${ENGINE_YAML}" \
-          --engine "$(engine_name)" \
-          --select "${SELECT_EXPR}" \
-          --out "${rep_results}" \
-          --timeout "${EXECUTE_TIMEOUT}" \
-          --max-patients "${MAX_PATIENTS}"
-      ) | tee "${execute_log}"
-    else
-      (
-        cd "${REPO_ROOT}"
-        ./.venv/bin/python scripts/execute.py \
-          --corpus "${corpus_dir}" \
-          --engines "${ENGINE_YAML}" \
-          --engine "$(engine_name)" \
-          --select "${SELECT_EXPR}" \
-          --out "${rep_results}" \
-          --timeout "${EXECUTE_TIMEOUT}"
-      ) | tee "${execute_log}"
-    fi
+    (
+      cd "${REPO_ROOT}"
+      ./.venv/bin/python scripts/execute_synthea.py \
+        --pool "${POOL_DIR}" \
+        --scale "${scale}" \
+        --seed "${POOL_SEED}" \
+        --engines "${ENGINE_YAML}" \
+        --engine "$(engine_name)" \
+        --out "${rep_results}" \
+        --mode "${MODE}" \
+        --timeout "${EXECUTE_TIMEOUT}" \
+        $( [[ -n "${MAX_PATIENTS}" ]] && printf -- '--max-patients %s' "${MAX_PATIENTS}" )
+    ) | tee "${execute_log}"
     execute_rc="${PIPESTATUS[0]}"
     set -e
     execute_seconds="$(( $(date +%s) - start_ts ))"
@@ -575,7 +603,7 @@ run_one_repetition() {
     "${load_seconds}" \
     "${execute_seconds}" \
     "${report_seconds}" \
-    "${corpus_dir}" \
+    "${POOL_DIR}" \
     "${ENGINE_IMAGE_DIGEST}"
 
   echo "Uploading repetition artifacts -> ${upload_prefix}"
@@ -607,23 +635,22 @@ main() {
   aws sts get-caller-identity --region "${REGION}" >/dev/null
 
   bootstrap_python_env
+  resolve_pool
   write_engine_yaml
   prepare_engine_image
 
   echo "Run id: ${RUN_ID}"
   echo "Engine: ${ENGINE}"
+  echo "Pool: ${POOL_DIR}"
+  echo "Mode: ${MODE}"
   echo "Scales: ${SCALES[*]}"
   echo "Repetitions: ${REPETITIONS}"
   echo "Results prefix: s3://${BUCKET}/${PREFIX}/results/${RUN_ID}/"
 
   for scale in "${SCALES[@]}"; do
-    download_corpus "${scale}"
     for repetition in $(seq 1 "${REPETITIONS}"); do
       run_one_repetition "${scale}" "${repetition}"
     done
-    if [[ "${KEEP_STAGE}" != "1" ]]; then
-      rm -rf "${CORPUS_ROOT}/scale-${scale}" "${CORPUS_ROOT}/scale-${scale}.tar.gz"
-    fi
   done
 
   jq -n \
@@ -633,6 +660,9 @@ main() {
     --arg instance_id "${INSTANCE_ID}" \
     --arg instance_type "${INSTANCE_TYPE}" \
     --arg availability_zone "${AVAILABILITY_ZONE}" \
+    --arg pool_dir "${POOL_DIR}" \
+    --arg mode "${MODE}" \
+    --argjson seed "${POOL_SEED}" \
     --argjson repetitions "${REPETITIONS}" \
     --arg scales "${SCALES_CSV}" \
     '{
@@ -642,6 +672,9 @@ main() {
       instance_id: $instance_id,
       instance_type: $instance_type,
       availability_zone: $availability_zone,
+      pool_dir: $pool_dir,
+      mode: $mode,
+      seed: $seed,
       repetitions: $repetitions,
       scales: $scales
     }' > "${RESULTS_ROOT}/run-summary.json"
