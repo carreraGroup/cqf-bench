@@ -4,8 +4,13 @@ description: Run CQF Bench end to end against the open-source HAPI CQF Ruler eng
 ---
 
 This is a minimal quickstart for running CQF Bench against the open-source
-**HAPI CQF Ruler** engine. By the end you will have generated synthetic data,
-loaded it into a running engine, executed the suite, and produced a report.
+**HAPI CQF Ruler** engine. By the end you will have loaded realistic synthetic
+data into a running engine, executed the query set, and produced a report.
+
+CQF Bench ships a small **Synthea reference pool** in the repo and tiles it up to
+any patient count at load time — so there is no data-generation step for you to run.
+See [Synthea Corpus & Composability](/cqf-bench/concepts/synthea-corpus/) for how
+that works.
 
 If you have not set up prerequisites yet, see [Installation](/cqf-bench/installation/)
 first. This quickstart uses [HAPI CQF Ruler](/cqf-bench/engines/hapi-cqf-ruler/);
@@ -61,66 +66,60 @@ source .venv/bin/activate
 The only runtime dependency is PyYAML; the bootstrap script creates a virtual
 environment and installs it.
 
-## 4. Run the four-step flow
+## 4. Run the three-step flow
 
-CQF Bench separates **generate → load → execute → report** so you build one
-shared corpus once, load it once, and execute the suite many times without
-regenerating or reloading.
+For a normal run there are three steps — **load → execute → report**. Data
+generation is not one of them: `load.py` tiles the shipped reference pool to the
+scale you ask for and streams it straight into the engine. (Building the pool from
+Synthea is a maintainer-only step — see [below](#maintainer-only-building-a-pool).)
 
-### 4.1 Generate the shared corpus (scale 100)
-
-```bash
-python scripts/generate.py \
-  --out corpus/ \
-  --scale 100
-```
-
-- `--out` is the corpus directory that all later steps read.
-- `--scale` is the number of synthetic patients — the only size axis.
-- The corpus is **one shared dataset** (TPC-H style) used by every scenario, not
-  per-scenario data. Selectivity is baked into the data design — two axes
-  (resource-level within a patient and population-level across patients, banded
-  20/50/80) that each scenario's predicate samples — so there is no selectivity
-  knob to set here.
-
-Optional flags: `--density 100` (conditions per patient), `--population-mix
-20,50,80`, `--variation` / `--no-variation`, `--seed 0`, `--format
-ndjson-zst|ndjson-gz|ndjson`, `--shard-size 50000`.
-
-### 4.2 Load the corpus into the engine
+### 4.1 Load a scaled pool into the engine
 
 ```bash
 python scripts/load.py \
-  --corpus corpus/ \
+  --pool bench/pools/tiny \
+  --scale 500 \
   --engines bench/config/local.engines.yaml \
   --engine hapi-cqf-ruler-local
 ```
 
-This streams the corpus into the engine over HTTP. By default `load.py` loads
-all enabled engines concurrently; use `--engine NAME` (repeatable) to target
-specific engines, `--sequential` to load one at a time, and `--timeout SECONDS`
-to adjust the per-request timeout.
+- `--pool` is the shipped Synthea reference pool (`bench/pools/tiny` is in the
+  repo).
+- `--scale N` is the patient count to generate by deterministic tiling — no Synthea
+  run, no intermediate files. It resolves to the fewest whole tiles that cover N,
+  truncated to exactly N patients.
+- `--seed S` (default `0`) fixes the tiled patient ids so `execute` addresses the
+  same patients.
 
-### 4.3 Execute the suite
+By default `load.py` loads all enabled engines concurrently; use `--engine NAME`
+(repeatable) to target specific engines, `--sequential` to load one at a time, and
+`--timeout SECONDS` to adjust the per-request timeout.
+
+### 4.2 Execute the query set
 
 ```bash
-python scripts/execute.py \
-  --corpus corpus/ \
+python scripts/execute_synthea.py \
+  --pool bench/pools/tiny \
+  --scale 500 \
   --engines bench/config/local.engines.yaml \
-  --engine hapi-cqf-ruler-local \
-  --select all
+  --engine hapi-cqf-ruler-local
 ```
 
-`execute.py` runs scenarios against engines **sequentially** — one engine
-finishes before the next so latency measurements never contend. Pick what runs
-with `--select` (comma-separated): `all`, `conf`, `cap`, `preload`, `inline`, a
-family such as `CAP02`, or a single scenario id such as `CAP02-H-P`. Other
-options: `--engine NAME` (repeatable), `--max-patients N`, `--suite
-bench/scenarios/tpcqf`, `--timeout SECONDS`, and `--out results`.
+`execute_synthea.py` evaluates the **Synthea-native query set** (`Q01`–`Q06`)
+per patient via `Library/$evaluate`, checks every answer against the frozen
+**tally** answer key, and runs engines **sequentially** so latency never contends.
+Pass the **same** `--pool`, `--scale`, and `--seed` you loaded with, so the runner
+addresses exactly the patients the loader created.
+
+Correctness is **differential**: an engine passes a query only if it agrees with the
+tally on *every* patient (so ≥2 engines agreeing with the tally agree with each
+other). An engine without per-patient `Library/$evaluate` surfaces as `UNSUPPORTED`
+— a capability finding, not a failure. Other options: `--engine NAME` (repeatable),
+`--max-patients N`, `--answer-key PATH`, `--timeout SECONDS`, and `--out results`.
 
 It writes one results JSON per engine: `results/<engine-name>.json`.
 
-### 4.4 Render the report
+### 4.3 Render the report
 
 ```bash
 python scripts/report.py
@@ -139,9 +138,23 @@ python scripts/report.py \
 Options: `--dir results` (where to look when no files are given) and `--out
 results/report` (output path stem).
 
-All three of generate, load, and execute show a progress bar as they run.
+Both load and execute show a progress bar as they run.
 
 See [Output Format](/cqf-bench/reference/output-format/) for the full schema.
+
+## Maintainer-only: building a pool
+
+Users never run Synthea. If you are refreshing or building a reference pool from a
+Synthea FHIR output directory (a maintainer task), the steps are:
+
+```bash
+python scripts/build_pool.py --fhir-dir <synthea/output/fhir> --out bench/pools/tiny \
+    --synthea-version <ver> --seed <s> --region <state>
+python scripts/profile.py --pool bench/pools/tiny   # fingerprint + selectivity spectrum
+```
+
+See [Synthea Corpus & Composability](/cqf-bench/concepts/synthea-corpus/) for the
+full data model.
 
 ## Next steps
 

@@ -1,6 +1,6 @@
 ---
 title: Run Your First Benchmark
-description: A detailed walkthrough of generating data, loading it, executing the suite, and reading the report.
+description: A detailed walkthrough of loading a scaled Synthea pool, executing the query set, and reading the report.
 ---
 
 This guide walks through a complete benchmark run against a single engine, with
@@ -9,8 +9,10 @@ completed [Installation](/cqf-bench/installation/).
 
 ## Goal
 
-Run the `TPCQF` suite at scale 100 against HAPI CQF Ruler, and produce a report
-you can read.
+Tile the shipped Synthea reference pool to 500 patients, load it into HAPI CQF
+Ruler, run the Synthea-native query set (`Q01`–`Q06`) against it, and produce a
+report you can read. For the data model behind the pool, see
+[Synthea Corpus & Composability](/cqf-bench/concepts/synthea-corpus/).
 
 ## Step 0 — Activate your environment
 
@@ -46,67 +48,64 @@ docker run -d --name hapi-cqf-ruler -p 8081:8080 \
   -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest
 ```
 
-## Step 2 — Validate the suite
+## Step 2 — Inspect the reference pool
 
-A quick structural check before spending time on a run:
-
-```bash
-python scripts/validate_scenarios.py --suite bench/scenarios/tpcqf/suite.yaml
-```
-
-You should see `Scenario validation OK: <N> scenarios ...`.
-
-## Step 3 — Generate the shared corpus
+The shipped pool lives in the repo — no generation step. Confirm it is present and
+read its manifest:
 
 ```bash
-python scripts/generate.py \
-  --out corpus/ \
-  --scale 100
+cat bench/pools/tiny/manifest.json
 ```
 
-What this does:
+The manifest records the pool `scale` (patient count), `pool_sha256`, the shard
+files, and provenance (`synthea_version`, `seed`, `region`). `load.py` tiles this
+pool up to whatever `--scale` you ask for.
 
-- Builds one shared TPC-H-style corpus that **all** scenarios sample, plus a
-  scenario catalog, under `corpus/`.
-- `--scale 100` generates data for 100 synthetic patients.
-- Selectivity is **baked into the data design** — two axes (resource-level within
-  a patient and population-level across patients, both banded 20/50/80) that each
-  scenario's predicate samples. There is no `--selectivity` knob.
-
-The generator is deterministic: the same `--scale` (and `--seed`) produce the
-same corpus every time, so result counts are stable.
-
-## Step 4 — Load the corpus into the engine
+## Step 3 — Load a scaled pool into the engine
 
 ```bash
 python scripts/load.py \
-  --corpus corpus/ \
+  --pool bench/pools/tiny \
+  --scale 500 \
   --engines bench/config/local.engines.yaml \
   --engine hapi-cqf-ruler-local
 ```
 
-This streams the corpus into the engine over HTTP, preloading the libraries,
-measures, valuesets, and resident data the scenarios reference. By default all
-enabled engines load concurrently; `--engine` limits the load to a single engine.
+What this does:
 
-## Step 5 — Execute the suite
+- Tiles the reference pool up to **500 patients** by deterministic tiling and
+  streams the resources into the engine over HTTP — no Synthea run, no intermediate
+  files.
+- `--scale 500` resolves to the fewest whole tiles that cover 500, truncated to
+  exactly 500 patients.
+- `--seed` (default `0`) fixes the tiled patient ids. Tiling is deterministic, so
+  the same `(pool, scale, seed)` reproduces the same patients every time.
+
+By default all enabled engines load concurrently; `--engine` limits the load to a
+single engine.
+
+## Step 4 — Execute the query set
 
 ```bash
-python scripts/execute.py \
-  --corpus corpus/ \
+python scripts/execute_synthea.py \
+  --pool bench/pools/tiny \
+  --scale 500 \
   --engines bench/config/local.engines.yaml \
-  --engine hapi-cqf-ruler-local \
-  --select all
+  --engine hapi-cqf-ruler-local
 ```
 
-- `--select all` runs every scenario; narrow it to `conf`, `cap`, `preload`,
-  `inline`, a family (`CAP02`), or an id (`CAP02-H-P`).
-- Inline scenarios inject their corpus payloads at request time.
-- Execution runs scenarios **sequentially** per engine so latency isn't distorted
-  by contention. It writes `results/<engine-name>.json` (here
-  `results/hapi-cqf-ruler-local.json`).
+- Evaluates the Synthea-native query set (`Q01`–`Q06`) per patient via
+  `Library/$evaluate`, and checks each answer against the frozen **tally** answer
+  key shipped with the pool.
+- Pass the **same** `--pool`, `--scale`, and `--seed` you loaded with, so the runner
+  addresses exactly the patients the loader created.
+- Correctness is **differential**: an engine passes a query only if it agrees with
+  the tally on *every* patient. An engine without per-patient `Library/$evaluate`
+  surfaces as `UNSUPPORTED`.
+- Execution runs engines **sequentially** so latency isn't distorted by contention.
+  It writes `results/<engine-name>.json` (here `results/hapi-cqf-ruler-local.json`).
 
-## Step 6 — Read the report
+## Step 5 — Read the report
 
 Render the per-engine results JSON into branded HTML + Markdown:
 
@@ -116,31 +115,34 @@ python scripts/report.py
 
 `report.py` with no arguments renders all `results/*.json`; pass specific files
 to limit it. It writes `results/report.html` and `results/report.md`. Open the
-Markdown file for the conformance and capability matrices.
+Markdown file for the results matrix.
 
 Interpreting results:
 
-- **Conformance** rows are PASS/FAIL by HTTP class — they tell you which
-  operations the engine exposes correctly.
-- **Capability** rows are PASS only when the response is both successful and
-  correct; timing appears only on PASS.
-- A `FAIL` note such as `incorrect result` means the engine returned a success
-  status but the wrong answer.
+- Each query row is PASS only when the engine agrees with the tally on every
+  patient; timing appears only on PASS.
+- A `FAIL` note such as `got 3 want 4` means the engine returned a success status
+  but the wrong answer for at least one patient.
+- An `UNSUPPORTED` row means the engine does not offer per-patient
+  `Library/$evaluate` — a capability finding, not a failure.
 
 See [Results](/cqf-bench/concepts/results/) and
 [Output Format](/cqf-bench/reference/output-format/) for details.
 
 ## Scaling up
 
-Once a small run is clean, increase `--scale` (e.g. `1000`, `10000`) to observe
-how latency grows. Generate the corpus once at the target scale, load it once,
-then execute as many times as you like.
+Once a small run is clean, increase `--scale` (e.g. `5000`, `50000`) to observe how
+latency grows. There is nothing to regenerate — the same pool tiles up to any scale,
+and because the answer key composes (`answer(k·pool) = k·answer(pool)`), the tally
+stays exact. The in-git `tiny` pool repeats patients at large scale; for a realistic
+large corpus, fetch the `standard` (10k) or `blaze` (100k) tier (see
+[Synthea Corpus & Composability](/cqf-bench/concepts/synthea-corpus/#distribution-tiers--nothing-large-in-git)).
 
 ## Troubleshooting
 
 | Symptom | Likely cause |
 | --- | --- |
-| Load errors during `load.py` | Engine rejected the corpus; check the printed HTTP status and body. |
-| Capability rows all `unsupported` | Engine lacks the operation or the required capability tag is missing. |
-| `incorrect result` notes | CQL evaluated but returned an unexpected value — check the scenario's predicate band and validators. |
-| `not executed` in the matrix | Scenario was skipped for that engine (missing capability) or filtered out by `--select`. |
+| Load errors during `load.py` | Engine rejected the resources; check the printed HTTP status and body. |
+| Query rows all `UNSUPPORTED` | Engine lacks per-patient `Library/$evaluate`. |
+| `got … want …` notes | CQL evaluated but returned an unexpected value for some patient — the engine disagrees with the tally. |
+| Scale mismatch between load and execute | `--pool`, `--scale`, and `--seed` must match across `load.py` and `execute_synthea.py` so the same patient ids are addressed. |

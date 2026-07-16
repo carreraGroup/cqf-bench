@@ -31,31 +31,31 @@ CQF and CQL implementations diverge in ways that are hard to compare informally:
 - **Correctness** — whether a given CQL pattern returns the right answer.
 - **Performance** — how latency behaves as data scales.
 
-CQF Bench turns those questions into a repeatable measurement. The same suite,
-the same deterministically generated data, and the same scoring rules run against
-every engine, so results can be diffed, published, and trusted.
+CQF Bench turns those questions into a repeatable measurement. The same realistic
+[Synthea corpus](/cqf-bench/concepts/synthea-corpus/), the same query set, and the
+same scoring rules run against every engine, so results can be diffed, published,
+and trusted.
 
 ## How it's structured
 
-A run moves through four standalone steps that you invoke in sequence:
+A normal run moves through three standalone steps that you invoke in sequence:
 
-1. **Generate** (`generate.py`) — Build **one shared corpus** (TPC-H style) of
-   deterministic FHIR data plus a scenario catalog. Every scenario reads the same
-   corpus; selectivity is baked into the data design and sampled by each
-   scenario's predicate, not set as a generation knob.
-2. **Load** (`load.py`) — Stream the corpus into the target engine(s) over HTTP.
-3. **Execute** (`execute.py`) — Run each scenario's request, classify the HTTP
-   outcome, validate correctness, and record timing for correct responses only.
-   Engines run sequentially so latency never contends.
-4. **Report** (`report.py`) — Render the per-engine results JSON into a branded
+1. **Load** (`load.py`) — Tile the shipped **Synthea reference pool** to the scale
+   you ask for (`--pool bench/pools/tiny --scale N`) and stream the resources into
+   the target engine(s) over HTTP. There is no data-generation step: tiling is
+   deterministic and happens at load time.
+2. **Execute** (`execute_synthea.py`) — Evaluate the Synthea-native query set
+   (`Q01`–`Q06`) per patient, check each answer against an independent **tally**
+   answer key, and record timing for correct responses only. Engines run
+   sequentially so latency never contends.
+3. **Report** (`report.py`) — Render the per-engine results JSON into a branded
    HTML + Markdown report.
 
-Scenario selection is the friendly `--select` keyword (`conf` / `cap` /
-`preload` / `inline`, a family, or a single id), and each of generate, load, and
-execute shows a progress bar.
+Building a pool from Synthea (`build_pool.py`) is a maintainer-only step; users
+never run Synthea. Both load and execute show a progress bar.
 
 The harness is intentionally dependency-light: a set of Python scripts under
-`scripts/`, a shared library under `cqf_bench/` (corpus, catalog, loading,
+`scripts/`, a shared library under `cqf_bench/` (pool/expander/answer-key, loading,
 executing, reporting, progress), YAML configuration under `bench/`, and PyYAML as
 the only runtime dependency. Engines run as Docker containers (or any reachable
 endpoint you configure).
@@ -66,10 +66,11 @@ endpoint you configure).
 | --- | --- |
 | **Engine** | A target server under test, described in an engines config file. |
 | **Adapter** | Per-engine logic that rewrites paths, methods, and payloads. |
-| **Suite** | An ordered list of scenarios with shared defaults and HTTP policy. |
-| **Scenario (test case)** | A single check: an operation, its CQL, expected HTTP, and validators. |
-| **Selectivity** | Built into the shared corpus along two axes (resource-level within a patient and population-level across patients, banded 20/50/80); each scenario's predicate samples it rather than it being a generation knob. |
-| **Result** | The per-scenario, per-engine outcome plus timing, written to JSON and Markdown. |
+| **Pool** | A small seeded Synthea reference corpus, tiled to any scale at load time; ships an exact, composable answer key. |
+| **Query (`Q##`)** | One CQL construct evaluated per patient over the pool, checked against the tally. |
+| **Suite** | The ordered list of `CONF###` conformance probes with shared defaults and HTTP policy. |
+| **Selectivity** | *Measured* per code on the Synthea pool (a continuous 3%→100% spectrum) and targeted by each query; invariant across tiles. |
+| **Result** | The per-query, per-engine outcome plus timing, written to JSON and Markdown. |
 
 See [Core Concepts](/cqf-bench/concepts/) for the full model.
 
@@ -79,11 +80,13 @@ CQF Bench distinguishes **conformance** from **capability + performance**:
 
 - **Conformance (`CONF###`)** — Is the endpoint and verb reachable, and does it
   return a CQF-conformant status code? Untimed, red/green by HTTP class.
-- **Capability + Performance (`CAP###-P` / `CAP###-I`)** — Does data-backed CQL
-  produce the correct result, and how fast? Timed **only** on correct responses.
+- **Capability + Performance (`Q##`)** — Does data-backed CQL produce the correct
+  result per patient (checked against an independent tally, cross-verified across
+  engines), and how fast? Timed **only** on correct responses.
 
 This separation keeps performance numbers honest: a server is never credited with
-fast timing for a response that was wrong or unsupported.
+fast timing for a response that was wrong or unsupported. (The earlier parametric
+`CAP###` capability suite is being retired in favor of the `Q##` set.)
 
 ## Example use cases
 
@@ -96,14 +99,15 @@ fast timing for a response that was wrong or unsupported.
 - **Capability exploration** — See which CQL constructs an engine evaluates correctly
   and how cost scales with synthetic data volume.
 - **Vendor-neutral reporting** — Publish numbers others can reproduce from the same
-  suite and generator.
+  hash-pinned Synthea pool and query set.
 
 ## What it is not
 
 - It is **not** a CQL engine or a FHIR server. It exercises engines you provide.
 - It is **not** a conformance certification. It is a transparent, reproducible
   measurement you can inspect and extend.
-- It does **not** ship patient data. All fixtures are synthetic and generated.
+- It does **not** ship patient data. All fixtures are synthetic
+  ([Synthea](https://synthetichealth.github.io/synthea/)-generated).
 
 ## Next steps
 

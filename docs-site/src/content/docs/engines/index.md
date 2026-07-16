@@ -14,8 +14,9 @@ optionally backed by a **product-specific guide** below.
    `engines.example.yaml`).
 2. Each engine names an **adapter** that translates engine-neutral scenarios into
    that server's HTTP shape.
-3. You load the corpus into the engines, then execute the suite against each
-   engine with `--engine`. See [Compare Engines](/cqf-bench/guides/compare-engines/).
+3. You tile the Synthea pool into the engines with `load.py --pool … --scale N`,
+   then run the query set against each engine with `--engine`. See
+   [Compare Engines](/cqf-bench/guides/compare-engines/).
 
 For the full adapter model, see [Engine Adapters](/cqf-bench/concepts/engine-adapters/).
 
@@ -51,19 +52,16 @@ docker compose up -d hapi-cqf-ruler
 # (alternatively: docker run -d --name hapi-cqf-ruler -p 8081:8080 \
 #   -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest)
 
-# Generate the shared corpus, load it, then execute against one engine
-python scripts/generate.py --out corpus/ --scale 100
-
+# Tile the shipped Synthea pool into one engine, run the query set, report
 python scripts/load.py \
-  --corpus corpus/ \
+  --pool bench/pools/tiny --scale 500 \
   --engines bench/config/local.engines.yaml \
   --engine hapi-cqf-ruler-local
 
-python scripts/execute.py \
-  --corpus corpus/ \
+python scripts/execute_synthea.py \
+  --pool bench/pools/tiny --scale 500 \
   --engines bench/config/local.engines.yaml \
-  --engine hapi-cqf-ruler-local \
-  --select all
+  --engine hapi-cqf-ruler-local
 
 python scripts/report.py results/hapi-cqf-ruler-local.json
 ```

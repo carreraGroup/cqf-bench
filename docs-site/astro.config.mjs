@@ -54,6 +54,7 @@ export default defineConfig({
           label: 'Concepts',
           items: [
             { label: 'Core Concepts', slug: 'concepts' },
+            { label: 'Synthea Corpus', slug: 'concepts/synthea-corpus' },
             { label: 'Benchmark Suites', slug: 'concepts/benchmark-suites' },
             { label: 'Test Cases', slug: 'concepts/test-cases' },
             { label: 'Golden Validation', slug: 'concepts/golden-validation' },

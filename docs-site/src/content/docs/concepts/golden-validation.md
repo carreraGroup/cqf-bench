@@ -1,68 +1,80 @@
 ---
 title: Golden Validation
-description: How CQF Bench proves CQL results are correct — not just that the HTTP call succeeded.
+description: How CQF Bench proves CQL results are correct — an independent tally oracle plus a cross-engine differential check.
 ---
 
-**Golden validation** is CQF Bench's name for asserting the **expected answer** of a
-capability scenario, not only that the server returned HTTP 200.
+**Golden validation** is CQF Bench's name for asserting the **correct answer** of a
+query, not only that the server returned HTTP 200.
 
-A timed **PASS** on a `CAP###` row requires:
+A timed **PASS** on a `Q##` query requires:
 
-1. An HTTP status in the scenario's `success` policy (usually `200`), and
-2. The engine returning the **exact expected answer** for that scenario.
+1. An HTTP success status, and
+2. The engine's value matching the **tally** answer key for **every** exercised
+   patient.
 
-If the engine returns `200` with the wrong count, boolean, or list length, the row is
-**FAIL** with an **incorrect result** note — and **no latency is recorded** for that
-request. Performance numbers are only meaningful when the answer is right.
+If the engine returns `200` with the wrong boolean or count for any patient, the
+query is **FAIL** with a disagreement note (`got X want Y`) — and **no latency is
+recorded** for that request. Performance numbers are only meaningful when the answer
+is right.
 
-This is the same idea as benchmark suites like TPC-H: fixed data, a known correct
+This is the same idea as benchmark suites like TPC-H: realistic data, a known correct
 result, and a scoring rule that rejects wrong answers.
 
-## How the golden answer is derived
+## The tally oracle
 
-Every capability scenario evaluates against the one **shared, deterministic corpus**
-that `generate.py` builds. Because every resource attribute is a deterministic
-function of a per-resource rank, the answer a correct engine must return is known
-exactly — there is nothing random to reconcile.
+The answer key does not come from the engine — it is computed independently from the
+data. `cqf_bench/answerkey.py` makes **one streaming pass** over the reference pool
+and, for each query, records:
 
-Expected answers are **derived in code** in `cqf_bench/catalog.py`, **per archetype**,
-straight from the corpus design rules, and written to `expected/<id>.yaml` during
-generation. The population is heterogeneous — four archetypes (`pL`/`pM`/`pH`/`pOUT`,
-roughly 20% of patients qualifying nothing) — so the expected answer is recorded per
-archetype rather than as a single global number.
+- `per_patient` — `{pool patient id → value}`, the ground truth for per-patient
+  `Library/$evaluate`.
+- `population_count` — the number of qualifying patients, which composes K× at scale.
 
-CQL runs in **`context Patient`**, so the counts and booleans being checked are **per
-patient**, evaluated against that patient's `D` Conditions + `D` Observations
-(default `D = 100`).
+These values are computed in Python (the **tally**). Query predicates are
+deliberately kept **tally-able** — membership, value thresholds, simple intra-patient
+reference joins — so the second implementation stays simple enough to trust. The
+tally is frozen into `answer-key.json` alongside the pool.
 
-## Selectivity is baked in, not asserted at runtime
+## Composability — verified once, trusted at scale
 
-The corpus varies along two banded (20/50/80) axes — resource-level (within a
-patient) and population-level (across patients). Result-shaping CAP families carry
-L/M/H bands that target those axes. Selectivity is therefore a property of the data
-design and each scenario's predicate; the **exact** expected answer for every band
-falls out of the design rules, which is what `expected/<id>.yaml` records.
+Because the tiling expander is deterministic and predicate-preserving, a query's
+answer for a tiled patient equals its pool source's answer, and the population count
+scales exactly:
 
-## The independent verifier
+```
+answer(k · pool) == k · answer(pool)
+```
 
-The generator does not grade its own homework. `tests/test_corpus_generation.py`
-**re-derives every expectation from the materialized corpus bytes** and checks it
-against `expected/<id>.yaml`. If the generator and the independent verifier disagree
-about what the corpus contains, the test fails — so a scenario's golden answer is
-confirmed by two independent paths before it is ever used to score an engine.
+So the tally computed once over the small pool is the exact oracle at **any** scale —
+the same "validate at scale factor 1, trust the generator" principle TPC-H uses. See
+[Synthea Corpus & Composability](/cqf-bench/concepts/synthea-corpus/).
+
+## The cross-engine differential
+
+The tally is the oracle; the **differential** check is the second, independent path.
+`execute_synthea.py` requires an engine to agree with the tally on every patient, so
+with ≥2 engines run, all passing engines necessarily agree with each other. A
+disagreement is adjudicated and becomes a pinned finding — something a single-engine
+benchmark (which reports whatever hit count its one engine produced) structurally
+cannot do.
+
+This also pins semantic precision: where CQL is under-specified (null handling,
+`~` vs `=`, terminology matching), a differential disagreement means a real defect,
+not spec ambiguity.
 
 ## What golden validation does not cover
 
 - **Conformance (`CONF###`)** — wire-level HTTP checks only; there is no CQL and no
   expected answer, just status-code classification. See
   [Test Cases](/cqf-bench/concepts/test-cases/#conformance-conf).
-- **Cross-engine JSON shape differences** — the comparison targets common `$evaluate`
-  `Parameters` patterns; engine adapters may normalize responses.
+- **Cross-engine JSON shape differences** — the runner normalizes common `$evaluate`
+  `Parameters` patterns; engine adapters may reshape responses.
 - **Certification** — golden validation is a reproducible measurement harness, not
   an official CQF conformance certificate.
 
 ## Related
 
-- [Test Cases](/cqf-bench/concepts/test-cases/) — scenario kinds and where they're defined
-- [Scenario Catalog](/cqf-bench/reference/scenario-catalog/) — per-scenario golden expectations
-- [Results](/cqf-bench/concepts/results/) — incorrect-result failures in reports
+- [Synthea Corpus & Composability](/cqf-bench/concepts/synthea-corpus/) — the pool, the expander, and the answer key
+- [Test Cases](/cqf-bench/concepts/test-cases/) — check kinds and where they're defined
+- [Scenario Catalog](/cqf-bench/reference/scenario-catalog/) — the query set and its expectations
+- [Results](/cqf-bench/concepts/results/) — how disagreements appear in reports

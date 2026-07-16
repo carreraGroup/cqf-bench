@@ -3,7 +3,7 @@ title: Output Format
 description: The JSON report schema and Markdown summary produced by a benchmark run.
 ---
 
-`execute.py` writes **one results JSON per engine** to the output directory
+`execute_synthea.py` writes **one results JSON per engine** to the output directory
 (default `results/`):
 
 - `results/<engine-name>.json` — the machine-readable results for that engine.
@@ -18,7 +18,7 @@ machines and merge their JSONs at the `report.py` step.
 
 ## Results JSON (per engine)
 
-`execute.py` writes one file per engine, named `<engine-name>.json`.
+`execute_synthea.py` writes one file per engine, named `<engine-name>.json`.
 
 ### Top-level fields
 
@@ -27,53 +27,52 @@ machines and merge their JSONs at the `report.py` step.
   "engine": "hapi-cqf-ruler-local",
   "adapter": "hapi-cqf-ruler",
   "base_url": "http://localhost:8081",
-  "rules_hash": "…",                 // hash of the scenario rules used
-  "scale": 100,                       // patient count from the corpus
-  "patients": 100,                    // patients actually exercised
-  "select": "all",                    // the --select value used
-  "seconds": 0.43,                    // wall-clock time for this engine
-  "scenarios": [ /* per-scenario result objects */ ]
+  "pool_sha256": "…",                 // sha256 of the reference pool (provenance)
+  "scale": 500,                        // patients exercised (after tiling to --scale)
+  "patients": 500,                     // patients actually exercised
+  "seconds": 12.3,                     // wall-clock time for this engine
+  "scenarios": [ /* per-query result objects */ ]
 }
 ```
 
-If an engine errors, its file instead contains
-`{ "engine": "…", "error": "…" }`.
+### Query result object
 
-### Capability (CAP) result object
+Each entry in `scenarios` is one query (`Q01`…`Q06`) evaluated across every
+exercised patient:
 
 ```jsonc
 {
-  "id": "CAP02-H-P",
-  "delivery": "preload",             // delivery mode (e.g. preload | inline)
-  "band": "H",                        // selectivity band
-  "requests": 100,                    // one request per exercised patient
-  "ok": 100,                          // HTTP 2xx responses
-  "correct": 100,                     // responses matching the expected answer
+  "id": "Q02",
+  "description": "exists Condition gingivitis (SNOMED 66383009)",
+  "result_type": "boolean",           // boolean | count
+  "requests": 500,                    // one request per exercised patient
+  "ok": 500,                          // HTTP 2xx responses
+  "correct": 500,                     // responses matching the tally for that patient
+  "timed": 500,                       // correct requests that contributed a latency sample
   "passed": true,                     // correct == requests and requests > 0
+  "expected_population": 434,         // tally population at this scale (= k · pool_population)
+  "engine_population": 434,           // patients the engine reported as qualifying
+  "pool_population": 217,             // tally population over the pool (k = 1 base)
   "latency_ms": {
-    "p50": 43.0,
-    "p95": 47.0,
+    "p50": 21.0,
+    "p95": 25.0,
     "max": 60.1,
-    "mean": 44.9
+    "mean": 22.4
   },
-  "errors": []                        // up to 3 human-readable failure notes
+  "errors": []                        // up to 3 human-readable disagreement notes
 }
 ```
 
-### Conformance (CONF) result object
+An engine that does not offer per-patient `Library/$evaluate` produces a capability
+record instead (reusing the conformance bucket the report already understands):
 
 ```jsonc
 {
-  "id": "CONF010",
-  "type": "conformance",
-  "method": "GET",
-  "path": "/Library/$evaluate",
-  "http_status": 200,
-  "conformance": "success",          // success | unsupported | warning | fail
-  "passed": true,                     // true when bucket is success or unsupported
-  "requests": 1,
-  "latency_ms": { "p50": 12.0, "p95": 12.0, "max": 12.0, "mean": 12.0 },
-  "errors": []
+  "id": "Q02",
+  "conformance": "unsupported",       // surfaced as UNSUPPORTED, not a failure
+  "http_status": 404,
+  "passed": true,
+  "description": "exists Condition gingivitis (SNOMED 66383009)"
 }
 ```
 
@@ -81,61 +80,54 @@ If an engine errors, its file instead contains
 
 | Field | Meaning |
 | --- | --- |
-| `requests` | Number of requests issued (one per exercised patient for CAP; one for CONF). |
+| `requests` | Requests issued — one per exercised patient. |
 | `ok` | Requests that returned an HTTP 2xx status. |
-| `correct` | Requests whose result matched the expected answer for the scenario's band. |
-| `passed` | CAP: every request was correct. CONF: classified `success` or `unsupported`. |
-| `conformance` | CONF bucket: `success` / `unsupported` / `warning` / `fail`. |
-| `latency_ms` | Latency stats (`p50`, `p95`, `max`, `mean`) over the scenario's requests. |
-| `errors` | Up to three human-readable failure notes (wrong result or HTTP status). |
+| `correct` | Requests whose value matched the tally for that patient. |
+| `timed` | Correct requests that contributed a latency sample. |
+| `passed` | Every exercised patient's answer agreed with the tally (`correct == requests`). |
+| `expected_population` | Qualifying patients per the tally at this scale — `k · pool_population` (composability). |
+| `engine_population` | Qualifying patients per the engine's own answers. |
+| `pool_population` | Qualifying patients per the tally over the base pool (`k = 1`). |
+| `latency_ms` | Latency stats (`p50`, `p95`, `max`, `mean`) over the timed (correct) requests. |
+| `errors` | Up to three human-readable disagreement notes (`<id>: got X want Y`, or `<id>: HTTP nnn`). |
+
+:::note[Legacy parametric records]
+The retiring `execute.py` flow emits a different record shape — `CAP###` capability
+rows (with `delivery`, `band`, `ok`, `correct`) and `CONF###` conformance rows (with
+`conformance`, `http_status`). Both render through the same `report.py`. See
+[Scenario Catalog](/cqf-bench/reference/scenario-catalog/#legacy-cap-construct-coverage).
+:::
 
 ## Markdown summary
 
 `report.py` renders `results/report.md` from the per-engine JSON files. It opens
-with a run header (scale, the `--select` value, and `rules_hash`) and then
-renders the comparison matrices.
+with a run header (scale and provenance) and a per-engine scorecard, then renders
+the scenario matrix.
 
-### Conformance Matrix
+### Scenario matrix
 
-One row per `CONF###` scenario. For each engine: **Result** (`PASS`/`FAIL`),
-**Time** (always blank — conformance is untimed), and **Note** (`unsupported` /
-`warning`, the endpoint used, and the observed HTTP status).
-
-```markdown
-## Conformance Matrix
-
-| Scenario | Intent | <engine> Result | <engine> Time | <engine> Note |
-|---|---|---|---|---|
-| CONF010 | GET /Library/$evaluate conformance | PASS |  | endpoint: GET /Library/$evaluate; HTTP 200 |
-```
-
-### Capability + Performance Matrix
-
-One row per `CAP###` scenario. For each engine: **Result**, **Time** (only on
-PASS), and **Note** (failure reason, unsupported/warning/timeout counts, endpoint,
-HTTP status).
+One row per query. For each engine: a **result** cell showing ✅/❌ with the p50
+latency on a pass, or the capability bucket (`unsupported` / `warning`) when the
+engine can't evaluate per patient. `population`/latency columns come straight from
+the JSON above.
 
 ```markdown
-## Capability + Performance Matrix
-
-| Scenario | Intent | <engine> Result | <engine> Time | <engine> Note |
-|---|---|---|---|---|
-| CAP02-H-P | Filtered count, high band (preload) | PASS | 47.0ms |  |
+| Scenario | hapi-cqf-ruler-local |
+|---|---|
+| Q02 | ✅ 21.0ms |
+| Q06 | ❌ — |
 ```
 
-When several engines are selected, each adds its own `Result` / `Time` / `Note`
-column group, placing engines side by side.
-
-A row reads `FAIL` with `not executed` when the scenario was skipped for that
-engine (missing capability) or excluded by a filter.
+When several engines are selected, each adds its own result column, placing engines
+side by side.
 
 ## Merging engines
 
-Because `execute.py` writes one JSON per engine, comparison happens at the
+Because `execute_synthea.py` writes one JSON per engine, comparison happens at the
 `report.py` step — there is no separate comparison-bundle script. Run engines
-together (sequentially, in one `execute.py` invocation) or separately on
-different machines, then render them into a single report by passing the JSON
-files to `report.py`:
+together (sequentially, in one `execute_synthea.py` invocation) or separately on
+different machines, then render them into a single report by passing the JSON files
+to `report.py`:
 
 ```bash
 python scripts/report.py \
@@ -157,11 +149,11 @@ browser, attach it to a PR, email it, or drop it on any static host.
 It is generated from the same per-engine results JSON as the Markdown summary, so
 its numbers always agree with `report.md`. The report contains:
 
-- a branded header with run provenance (scale, the `--select` value, `rules_hash`);
+- a branded header with run provenance (scale, selection, provenance hash);
 - per-engine **scorecards** (correct/total, pass %, median p50, max p95);
 - a **median-p50-per-engine** latency bar chart;
-- a **scenario matrix** — CAP rows show correctness (✓/✗) with p50 latency; CONF
-  rows show the conformance bucket (success / unsupported / warning / fail).
+- a **scenario matrix** — query rows show correctness (✓/✗) with p50 latency;
+  capability-probe rows show the bucket (unsupported / warning).
 
-Read correctness first, speed second — for CAP, timing is meaningful only where
-the scenario is correct.
+Read correctness first, speed second — timing is meaningful only where the query is
+correct against the tally.

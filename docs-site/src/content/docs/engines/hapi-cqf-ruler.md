@@ -66,9 +66,10 @@ docker run -d --name hapi-cqf-ruler -p 8081:8080 \
 
 ## Capability scenarios
 
-The TPCQF suite exercises preload (`CAP###-P`) and inline (`CAP###-I`) capability
-scenarios plus conformance operations the suite expects on a full CQF Ruler
-surface. Scenarios an image does not support are scored as `UNSUPPORTED` /
+CQF Bench evaluates the Synthea-native query set (`Q01`–`Q06`) per patient via
+`Library/$evaluate` against resident data, plus the `CONF###` conformance
+operations. Queries the engine can't evaluate per patient surface as
+`UNSUPPORTED`; conformance operations an image doesn't implement are `UNSUPPORTED` /
 `WARNING` rather than failed.
 
 ## What the `hapi-cqf-ruler` adapter does
@@ -94,24 +95,21 @@ You should not fork scenarios for HAPI; keep changes in the adapter. Details:
 With Python env active (`scripts/bootstrap_python_env.sh`):
 
 ```bash
-python scripts/generate.py --out corpus/ --scale 100
-
 python scripts/load.py \
-  --corpus corpus/ \
+  --pool bench/pools/tiny --scale 500 \
   --engines bench/config/local.engines.yaml \
   --engine hapi-cqf-ruler-local
 
-python scripts/execute.py \
-  --corpus corpus/ \
+python scripts/execute_synthea.py \
+  --pool bench/pools/tiny --scale 500 \
   --engines bench/config/local.engines.yaml \
-  --engine hapi-cqf-ruler-local \
-  --select all
+  --engine hapi-cqf-ruler-local
 
 python scripts/report.py results/hapi-cqf-ruler-local.json
 ```
 
-For the generate → load → execute → report flow with explanations, follow
-[Getting Started](/cqf-bench/getting-started/#4-run-the-four-step-flow) or
+For the load → execute → report flow with explanations, follow
+[Getting Started](/cqf-bench/getting-started/#4-run-the-three-step-flow) or
 [Run Your First Benchmark](/cqf-bench/guides/run-your-first-benchmark/).
 
 Reports: `results/hapi-cqf-ruler-local.json`, plus `results/report.html` and
@@ -119,8 +117,8 @@ Reports: `results/hapi-cqf-ruler-local.json`, plus `results/report.html` and
 
 ## Compare against other engines
 
-Use the same corpus, run `execute.py` once per engine with `--engine`, then merge
-the per-engine results files with `report.py`. See
+Load the same `(pool, scale, seed)`, run `execute_synthea.py` once per engine with
+`--engine`, then merge the per-engine results files with `report.py`. See
 [Compare Engines](/cqf-bench/guides/compare-engines/).
 
 ## Container environment
@@ -142,9 +140,9 @@ so numbers are comparable; if you use `docker run` instead, pass identical
 | Symptom | Things to check |
 | --- | --- |
 | Connection refused on `curl .../metadata` | Container not running; port `8081` in use by another process; JVM still starting (~1-2 min). |
-| Many `not executed` | Image does not support the operations those scenarios exercise. |
+| Query rows `UNSUPPORTED` | Image does not offer per-patient `Library/$evaluate`. |
 | Conformance `UNSUPPORTED` / `WARNING` | Expected for unimplemented ops — compare across engines, not only HAPI. |
-| Capability `FAIL` with HTTP 200 | CQL correctness — see scenario `expected.yaml`, not adapter config. |
+| Query `FAIL` with HTTP 200 | CQL correctness — the engine disagrees with the tally on some patient, not adapter config. |
 | Pull errors | Registry access; try `docker pull alphora/cqf-ruler:latest` manually. |
 
 Port conflict with another engine? Default ports in the template: Mercury
@@ -155,20 +153,25 @@ Port conflict with another engine? Default ports in the template: Mercury
 These notes are intentionally engine-specific and should be read as
 implementation observations, not framework rules.
 
-- In full `TPCQF` runs, HAPI often returns HTTP `200` for `CAP` scenarios but
-  still fails correctness validation (wrong result content/shape). This is
-  scored as `FAIL` by design.
-- `CAP002` and `CAP003` track together (same pass/fail pattern) in recent runs,
-  which is expected when they exercise the same value set semantics over the
-  same data.
+:::note
+These observations predate the Synthea-corpus pivot and reference the retiring
+`CAP###` capability suite. They are kept as historical context; expect equivalent
+behavior to surface as query-set (`Q##`) disagreements with the tally.
+:::
+
+- In full capability runs, HAPI often returns HTTP `200` but still fails
+  correctness validation (wrong result content/shape). This is scored as `FAIL` by
+  design.
+- Value-set queries that share the same terminology semantics over the same data
+  tend to track together (same pass/fail pattern).
 - During some local runs, the container showed startup/restart instability
   (`connection reset by peer`) around benchmark execution windows. Treat those
   runs as transport-invalid and re-run after health stabilizes.
 
 For reproducible comparisons, record:
 
-1. the corpus parameters (`--scale`, `--seed`) and the executed `--select` set,
-2. scale and timeout,
+1. the data parameters — `(pool, scale, seed)` — and the `pool_sha256`,
+2. per-request timeout,
 3. image tag and digest,
 4. report JSON artifacts.
 

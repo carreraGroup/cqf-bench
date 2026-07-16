@@ -95,12 +95,12 @@ docker run -d --name hapi-cqf-ruler -p 8081:8080 \
 scripts/bootstrap_python_env.sh --recreate
 source .venv/bin/activate
 
-python scripts/generate.py --out corpus/ --scale 100
-python scripts/load.py --corpus corpus/ \
+# Tile the shipped Synthea pool to 500 patients and stream it into the engine —
+# no data-generation step to run.
+python scripts/load.py --pool bench/pools/tiny --scale 500 \
   --engines bench/config/local.engines.yaml --engine hapi-cqf-ruler-local
-python scripts/execute.py --corpus corpus/ \
-  --engines bench/config/local.engines.yaml --engine hapi-cqf-ruler-local \
-  --select all
+python scripts/execute_synthea.py --pool bench/pools/tiny --scale 500 \
+  --engines bench/config/local.engines.yaml --engine hapi-cqf-ruler-local
 python scripts/report.py
 ```
 
@@ -176,7 +176,7 @@ Reports: `results/<engine-name>.json`, then `results/report.html` and `results/r
   <LinkCard
     title="Scenario catalog"
     href="/cqf-bench/reference/scenario-catalog/"
-    description="Every CONF and CAP scenario and what it tests."
+    description="The Synthea-native query set and the conformance probes, and what each tests."
   />
 </CardGrid>
 

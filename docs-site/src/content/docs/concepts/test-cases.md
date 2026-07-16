@@ -1,21 +1,63 @@
 ---
 title: Test Cases
-description: The two scenario kinds — conformance and capability+performance — and how each is defined and scored.
+description: The two check kinds — the per-patient Synthea query set and the conformance probes — and how each is defined and scored.
 ---
 
-A **test case** (scenario) is a single check. Scenarios come in two kinds, defined
-in two different places.
+A **test case** is a single check. CQF Bench runs two kinds, defined in two
+different places.
 
 :::tip
-For the full, scenario-by-scenario list of what every check is intended to test —
-all `CONF###` spec-conformance checks and all `CAP###` engine stress probes — see
-the [Scenario Catalog](/cqf-bench/reference/scenario-catalog/).
+For the full, check-by-check list — the Synthea query set and every `CONF###`
+spec-conformance probe — see the
+[Scenario Catalog](/cqf-bench/reference/scenario-catalog/).
 :::
+
+## Synthea query set (`Q##`)
+
+**Purpose:** data-backed CQL capability and performance over realistic data. Does
+the CQL produce the correct result per patient, and how fast?
+
+**Where defined:** in code — the tally oracle in
+[`cqf_bench/answerkey.py`](https://github.com/carreraGroup/cqf-bench/blob/master/cqf_bench/answerkey.py)
+and its executable CQL twin in
+[`cqf_bench/querycatalog.py`](https://github.com/carreraGroup/cqf-bench/blob/master/cqf_bench/querycatalog.py)
+(one `Library` named `BenchSynthea`, defines `Q01`…`Q06`). Each query is written
+against **real Synthea codes** at **measured selectivity**, and the CQL mirrors the
+Python predicate exactly.
+
+**How it runs:** `execute_synthea.py` preloads the `Library` + `ValueSet`, then
+evaluates each `define` **per patient** via `GET /Library/{lib}/$evaluate?subject=…`,
+addressing the exact tiled patients the loader created.
+
+**Scoring (differential against the tally):**
+
+- `PASS` — an HTTP success **and** the engine's value matches the tally for **every**
+  exercised patient.
+- `FAIL` — an error status, or a correctness mismatch for any patient (a wrong
+  boolean or count, even when HTTP is `200`).
+- `UNSUPPORTED` — the engine does not offer per-patient `Library/$evaluate`; a
+  capability finding, not a failure (it reuses the conformance bucket the report
+  already understands).
+
+With ≥2 engines run, all agreeing with the tally therefore agree with each other —
+so a disagreement is a real defect, not spec ambiguity. See
+[Golden Validation](/cqf-bench/concepts/golden-validation/).
+
+**Timing:** recorded **only** for correct requests. A fast wrong answer never
+receives a latency number.
+
+The set spans distinct CQL shapes — simple coded existence (`Q01`–`Q03`), a numeric
+value threshold (`Q04`), a value-set count (`Q05`), and an intra-patient reference
+semi-join (`Q06`) — while keeping every predicate **tally-able** so the oracle stays
+trustworthy. Population `Measure/$evaluate-measure` mode (whole-cohort, Blaze-comparable)
+is a planned follow-on; the answer key already carries the composable
+`population_count` for it.
 
 ## Conformance (`CONF###`)
 
 **Purpose:** verify that an engine's CQF REST operation/verb is reachable and
-returns a CQF-conformant status code. These are untimed red/green checks.
+returns a CQF-conformant status code. These are untimed red/green checks, unaffected
+by the corpus.
 
 **Where defined:** folder-based under `bench/scenarios/tpcqf/<CONF_ID>/scenario.yaml`.
 Each probe is a single request — there is no CQL file, no expected-answer file, and
@@ -61,65 +103,31 @@ type-level forms — `/metadata`, `/$cql`, `Library/$evaluate`,
 `Measure/$collect-data`, `Measure/$submit-data`, `PlanDefinition/$apply`,
 `PlanDefinition/$package`, `ActivityDefinition/$apply`, and more.
 
-## Capability + Performance (`CAP###-P` / `CAP###-I`)
-
-**Purpose:** data-backed CQL capability and performance. Does the CQL produce the
-correct result, and how fast?
-
-**Where defined:** in code, in `cqf_bench/catalog.py` — not in folders. The catalog
-declares **11 CAP families**: count, terminology/valueset retrieve, where-predicate,
-projection, tuple, `with`-join (semi-join), `without`-join (anti-join), sort,
-compound predicate, `exists`, and `let`. The result-shaping families carry **L/M/H
-selectivity bands**, which expands the set to **33 scenarios**, each available in
-two deliveries:
-
-- **`-P` (Resident):** data is loaded into the server first, then evaluated against
-  that resident data with `GET /Library/{lib}/$evaluate`.
-- **`-I` (Inline):** data is sent in the request payload as a `Parameters` body
-  carrying a data `Bundle`.
-
-Each catalog scenario pairs a CQL library with the **exact expected answer per
-archetype**, computed from the corpus design rules. `generate.py` materializes the
-catalog into:
-
-- `libraries/` — base64-encoded CQL,
-- `valuesets/` — terminology used by retrieve scenarios,
-- `expected/<id>.yaml` — the exact expected answer per archetype,
-- per-archetype `inline-data/` templates for the `-I` delivery.
-
-**Scoring:**
-
-- `PASS` — expected HTTP outcome **and** the engine returns the **exact expected
-  answer** for the scenario (see
-  [Golden Validation](/cqf-bench/concepts/golden-validation/)).
-- `FAIL` — error status, an unsupported status for that scenario, or a correctness
-  mismatch (wrong count, boolean, list length, etc., even when HTTP is `200`).
-
-**Timing:** recorded **only** for PASS requests. Failed requests are excluded from
-latency percentiles. A fast wrong answer never receives a latency number.
-
-The CAP catalog exercises representative CQL constructs: counting retrieves,
-valueset retrieves and predicates, return projections, tuples populated from other
-defines, `with` / `without` join clauses, sorts, compound predicates, `exists`, and
-`let` expressions — each in both resident and inline deliveries, across the
-selectivity bands where result shaping applies.
-
 ## CQL and the corpus
 
-Capability CQL runs in **`context Patient`**, so counts and booleans are **per
-patient**, not totals across the whole server. Every scenario evaluates against the
-one **shared, deterministic corpus** (TPC-H style) that `generate.py` builds: per
-patient, `D` Conditions + `D` Observations (default `D = 100`), with every attribute
-a deterministic function of a per-resource rank so counts are exact and
-scale-invariant. The population is heterogeneous — four archetypes (`pL`/`pM`/`pH`/
-`pOUT`, ~20% qualifying nothing) — which is why expected answers are recorded per
-archetype. See [Golden Validation](/cqf-bench/concepts/golden-validation/) for how
-those answers are derived.
+Query CQL runs in **`context Patient`**, so counts and booleans are **per patient**,
+not totals across the whole server. Every query evaluates against the realistic
+[Synthea corpus](/cqf-bench/concepts/synthea-corpus/): a small seeded reference pool
+of real Synthea patients, tiled up to the requested scale by a deterministic,
+predicate-preserving expander. Because tiling holds every query-relevant field
+invariant, the answer key computed once over the pool composes exactly at any scale
+(`answer(k·pool) = k·answer(pool)`). See
+[Golden Validation](/cqf-bench/concepts/golden-validation/) for how the answer key is
+derived and checked.
 
-## Selectivity and result shaping
+## Selectivity
 
-Selectivity is a property of the corpus design, not a runtime flag. The data varies
-along two banded (20/50/80) axes — resource-level (within a patient) and
-population-level (across patients) — and a result-shaping CAP family's L/M/H bands
-target those bands directly. Because the data is deterministic, the expected answer
-for each band is known exactly and asserted on every run.
+Selectivity — the fraction of patients a query matches — is **measured, not
+designed**. `profile.py` fingerprints the pool and reports per-code patient-level
+prevalence across a continuous 3%→100% spectrum, and each query targets a known point
+on it (e.g. `Q01` pain ~100%, `Q03` obesity ~44%, `Q04` body-weight `>100 kg` ~8%).
+Those fractions are invariant across tiles, so the exact expected count at any scale
+is known and asserted on every run.
+
+## Legacy: `CAP###` families
+
+The earlier capability suite was 11 `CAP###` families over a bespoke parametric
+corpus with per-archetype answer keys and `-P`/`-I` (resident/inline) deliveries. It
+is being retired in favor of the query set above. A
+[construct-coverage map](/cqf-bench/reference/scenario-catalog/#legacy-cap-construct-coverage)
+tracks which CQL shapes have been ported so none are lost.

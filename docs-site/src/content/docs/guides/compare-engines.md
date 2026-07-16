@@ -85,18 +85,16 @@ docker run -d --name hapi-cqf-ruler -p 8081:8080 \
 
 ## 3. Use identical, fair inputs
 
-For a fair comparison, every engine must see the same data. Generate the shared
-corpus once, then load and execute against each engine from that same corpus:
+For a fair comparison, every engine must see the same data. The shipped Synthea
+pool tiles deterministically, so a fixed `(pool, scale, seed)` produces byte-for-byte
+identical patients for every engine — keep those three constant across engines:
 
 ```bash
-python scripts/generate.py \
-  --out corpus/ \
-  --scale 1000
+# one pool, one scale, one seed → identical data for every engine
+POOL=bench/pools/tiny; SCALE=5000; SEED=0
 ```
 
-Keep `--scale` (and `--seed`) constant across engines. Selectivity is baked into
-the corpus, so all engines sample identical data. Differences should come from the
-engines, not the inputs.
+Differences should come from the engines, not the inputs.
 
 ### Fairness considerations
 
@@ -109,31 +107,30 @@ engines, not the inputs.
 
 ## 4. Load and execute each engine
 
-Load the shared corpus into both engines (concurrently by default), then execute
-each engine sequentially. `execute.py` measures latency, so engines must not
-contend — run it one engine at a time, writing a per-engine results file:
+Load the tiled pool into both engines (concurrently by default), then execute each
+engine sequentially. `execute_synthea.py` measures latency, so engines must not
+contend — run it one engine at a time, writing a per-engine results file. Pass the
+same `--pool`/`--scale`/`--seed` throughout:
 
 ```bash
 python scripts/load.py \
-  --corpus corpus/ \
+  --pool "$POOL" --scale "$SCALE" --seed "$SEED" \
   --engines bench/config/local.engines.yaml
 
-python scripts/execute.py \
-  --corpus corpus/ \
+python scripts/execute_synthea.py \
+  --pool "$POOL" --scale "$SCALE" --seed "$SEED" \
   --engines bench/config/local.engines.yaml \
-  --engine hapi-cqf-ruler-local \
-  --select all
+  --engine hapi-cqf-ruler-local
 
-python scripts/execute.py \
-  --corpus corpus/ \
+python scripts/execute_synthea.py \
+  --pool "$POOL" --scale "$SCALE" --seed "$SEED" \
   --engines bench/config/local.engines.yaml \
-  --engine mercury-local \
-  --select all
+  --engine mercury-local
 ```
 
-Each `execute.py` run writes `results/<engine-name>.json`. `report.py` then merges
-every results file into a single side-by-side report. `mercury-local` is disabled
-in the default template; remove `disabled` (and bootstrap the image) before
+Each `execute_synthea.py` run writes `results/<engine-name>.json`. `report.py` then
+merges every results file into a single side-by-side report. `mercury-local` is
+disabled in the default template; remove `disabled` (and bootstrap the image) before
 executing it.
 
 ## 5. Read the side-by-side matrices
@@ -146,31 +143,31 @@ python scripts/report.py \
   results/mercury-local.json
 ```
 
-The Markdown report adds a `Result` / `Time` / `Note` column group per engine, so
-you can scan a row across engines:
+The Markdown report adds a result column per engine, so you can scan a query row
+across engines:
 
 ```markdown
-## Capability + Performance Matrix
-
-| Scenario | Intent | hapi Result | hapi Time | hapi Note | mercury Result | mercury Time | mercury Note |
-|---|---|---|---|---|---|---|---|
-| CAP001-P | Count retrieve all of one resource (preload) | PASS | 47.0ms |  | PASS | 31.2ms |  |
-| CAP006-I | Retrieve with with-clause join (inline) | PASS | 88.1ms |  | FAIL |  | incorrect result; HTTP 200 |
+| Scenario | hapi-cqf-ruler-local | mercury-local |
+|---|---|---|
+| Q02 | ✅ 21.0ms | ✅ 14.6ms |
+| Q06 | ❌ — | ✅ 44.1ms |
 ```
 
 A few interpretation tips:
 
-- Compare **Result first, Time second.** A faster engine that returns the wrong
-  answer is not "winning" — its row will be `FAIL` with no time.
-- `not executed` means the scenario was skipped for that engine (missing
-  capability) — not a failure, but also not a comparison.
-- Conformance differences explain capability differences: if an engine fails
-  `CONF011`, expect related `Library/$evaluate` capability rows to suffer.
+- Compare **correctness first, time second.** A faster engine that disagrees with
+  the tally on any patient is not "winning" — its row will be ❌ with no time.
+- An `UNSUPPORTED` cell means that engine does not offer per-patient
+  `Library/$evaluate` — informative (a population-only engine surfaces here), not a
+  comparison of speed.
+- Differential power: when two engines both PASS a query, they agree with the tally
+  and therefore with each other; a split (one ✅, one ❌) is a pinned finding worth
+  investigating.
 
 ## 6. Keep the comparison reproducible
 
-Each report records the suite hash and git commit. To re-run a comparison later,
-use the same suite revision and regenerate the corpus with the same `--scale` and
-`--seed`. Archive the `results/*.json` files alongside the corpus parameters so
-others can reproduce your numbers. See
-[Publish Results](/cqf-bench/guides/publish-results/).
+Each per-engine JSON records the `pool_sha256` and scale. To re-run a comparison
+later, use the same pool and the same `--scale` / `--seed` — tiling is deterministic,
+so the patient set (and thus the expected answers) is identical. Archive the
+`results/*.json` files alongside the `(pool, scale, seed)` you used so others can
+reproduce your numbers. See [Publish Results](/cqf-bench/guides/publish-results/).

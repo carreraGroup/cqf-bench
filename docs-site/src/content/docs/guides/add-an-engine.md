@@ -105,46 +105,45 @@ Expect an HTTP `200` from a stable metadata or health route.
 ```bash
 source .venv/bin/activate   # after bootstrap_python_env.sh
 
-python scripts/generate.py --out corpus/ --scale 100
-
 python scripts/load.py \
-  --corpus corpus/ \
+  --pool bench/pools/tiny --scale 200 \
   --engines bench/config/local.engines.yaml \
   --engine my-cqf-server
 
-python scripts/execute.py \
-  --corpus corpus/ \
+python scripts/execute_synthea.py \
+  --pool bench/pools/tiny --scale 200 \
   --engines bench/config/local.engines.yaml \
-  --engine my-cqf-server \
-  --select all
+  --engine my-cqf-server
 
 python scripts/report.py results/my-cqf-server.json
 ```
 
 Inspect `results/report.md`:
 
-- Many `not executed` rows → the server likely does not support those operations.
-- Conformance `FAIL` on specific operations → server gap or wrong paths/adapter.
-- Capability `FAIL` with HTTP 200 → correctness issue (validators), not config.
+- `UNSUPPORTED` query rows → the server does not offer per-patient
+  `Library/$evaluate`.
+- Query `FAIL` with HTTP 200 → a correctness disagreement with the tally, not a
+  config problem.
+- If nothing loads, check the `load.py` HTTP status/body — usually a base-path or
+  adapter mismatch.
 
 ## 6. Add to a multi-engine comparison
 
-Once the smoke run looks right, include your engine alongside others. Execute each
-engine sequentially against the same corpus, then merge the results files with
-`report.py`. See [Compare Engines](/cqf-bench/guides/compare-engines/).
+Once the smoke run looks right, include your engine alongside others. Load the same
+`(pool, scale, seed)` into each, execute each engine sequentially, then merge the
+results files with `report.py`. See
+[Compare Engines](/cqf-bench/guides/compare-engines/).
 
 ```bash
-python scripts/execute.py \
-  --corpus corpus/ \
+python scripts/execute_synthea.py \
+  --pool bench/pools/tiny --scale 200 \
   --engines bench/config/local.engines.yaml \
-  --engine hapi-cqf-ruler-local \
-  --select all
+  --engine hapi-cqf-ruler-local
 
-python scripts/execute.py \
-  --corpus corpus/ \
+python scripts/execute_synthea.py \
+  --pool bench/pools/tiny --scale 200 \
   --engines bench/config/local.engines.yaml \
-  --engine my-cqf-server \
-  --select all
+  --engine my-cqf-server
 
 python scripts/report.py \
   results/hapi-cqf-ruler-local.json \

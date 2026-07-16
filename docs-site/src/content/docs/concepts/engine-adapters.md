@@ -39,9 +39,13 @@ Adapters cover two phases of a run:
 
 - **Load** uses either a **bulk-ndjson** adapter (Mercury — `POST` to
   `/api/ingest-stream`, gzipped NDJSON per `resourceType`) or a **bundle-rest**
-  adapter (CQF Ruler — transaction `Bundle`s).
-- **Execute** uses `GET /Library/{lib}/$evaluate` against resident data (`-P`), or
-  `POST` of an inline `Parameters` body carrying a data `Bundle` (`-I`).
+  adapter (CQF Ruler — transaction `Bundle`s). The tiling expander streams patient
+  resources into whichever load path the engine's adapter selects.
+- **Execute** evaluates the query set per patient with
+  `GET /Library/{lib}/$evaluate?subject=Patient/{id}` against resident data; the
+  adapter promotes the method and rewrites the path as each engine requires. (The
+  retiring parametric flow also had an inline `-I` delivery — a `POST` of a
+  `Parameters` body carrying a data `Bundle`.)
 
 ## The adapter interface
 

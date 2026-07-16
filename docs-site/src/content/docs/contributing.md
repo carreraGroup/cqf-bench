@@ -31,17 +31,17 @@ in the repository.
 
 ## Adding a scenario
 
-There are two scenario kinds, authored in different places.
+There are two check kinds, authored in different places.
 
-**Capability scenarios (`CAP###`)** are defined in code in
-[`cqf_bench/catalog.py`](https://github.com/carreraGroup/cqf-bench/blob/master/cqf_bench/catalog.py).
-A CAP family pairs a CQL library with the **exact expected answer per archetype**,
-computed from the shared-corpus design rules — so a new scenario must declare both
-its CQL and the value it should return for each archetype (`pL/pM/pH/pOUT`).
-`generate.py` materializes the libraries, ValueSets, `expected/<id>.yaml`, and
-inline-data templates from the catalog. Add the family there, extend the expected
-derivation, and confirm `tests/test_corpus_generation.py` still re-derives every
-expectation independently.
+**Query set (`Q##`)** is defined in code. A query is a pair: a **tally predicate**
+in [`cqf_bench/answerkey.py`](https://github.com/carreraGroup/cqf-bench/blob/master/cqf_bench/answerkey.py)
+(the Python oracle, computed from the pool) and its **CQL twin** in
+[`cqf_bench/querycatalog.py`](https://github.com/carreraGroup/cqf-bench/blob/master/cqf_bench/querycatalog.py)
+(a `define` in the `BenchSynthea` library). The two must mirror each other exactly,
+and the predicate must be **tally-able** (membership, value thresholds, simple
+intra-patient reference joins) so the answer key stays trustworthy and composes at
+scale. Add both, then confirm `tests/test_synthea_pool.py` still checks the tally and
+composability.
 
 **Conformance scenarios (`CONF###`)** stay folder-based. Create a directory under
 `bench/scenarios/tpcqf/<CONF_ID>/` containing a `scenario.yaml` with the request
@@ -64,24 +64,19 @@ To onboard an engine with non-standard API behavior:
    `adapt_path`, `adapt_method`, `payload_from_query`), registered under a unique
    `name`. Start from `generic-cqf` and override only what you need.
 2. Reference that `name` in the engine's `adapter` field in your engines config.
-3. Set the engine's `capabilities` to match what it actually supports.
 
-See [Engine Adapters](/cqf-bench/concepts/engine-adapters/).
-
-## Updating the catalog
-
-`catalog.md` is the editable source of truth for scenario intent and audit
-status. When you add or change a scenario, update its row (Intent, Audit Status,
-Last Audit, Notes) and keep IDs aligned with the suite.
+Adapters translate requests; they don't gate which checks run. See
+[Engine Adapters](/cqf-bench/concepts/engine-adapters/).
 
 ## Style expectations
 
-- Keep scenario IDs **stable and deterministic**.
-- Prefer explicit `expected_http` (CONF) and exact per-archetype expected answers
-  (CAP) over implicit behavior.
-- Keep the corpus design deterministic so expectations are reproducible.
-- Author CAP CQL and its expected answers in `cqf_bench/catalog.py`; let
-  `generate.py` materialize the libraries, ValueSets, and `expected/<id>.yaml`.
+- Keep check IDs (`Q##`, `CONF###`) **stable and deterministic**.
+- Prefer explicit `expected_http` (CONF) and tally-able predicates (`Q##`) over
+  implicit behavior.
+- Keep query predicates tally-able so the answer key stays trustworthy and composes
+  at scale.
+- Author each query as a matched pair — a tally predicate in
+  `cqf_bench/answerkey.py` and its CQL twin in `cqf_bench/querycatalog.py`.
 - Python is formatted with Black (line length 100).
 
 ## Submitting changes

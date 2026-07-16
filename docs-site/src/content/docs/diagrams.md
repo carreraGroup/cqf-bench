@@ -10,31 +10,28 @@ override.
 
 ## 1. CQF Bench workflow
 
-**What it shows:** the end-to-end path from suite definition to reports, through
-the generate → load → execute → report phases, with the engine under test on the
-right.
+**What it shows:** the end-to-end path from the shipped Synthea pool to reports. A
+maintainer builds the pool once (dashed, off to the left); a normal run is just
+load → execute → report, with the engine under test on the right.
 
 ```mermaid
 flowchart LR
-  subgraph Define
-    S[suite.yaml] --> SC[scenarios]
-  end
-
-  subgraph Generate
-    SC --> GEN[generate.py]
-    GEN --> DATA[(shared corpus<br/>+ catalog + expected)]
+  subgraph Maintainer [Maintainer builds once]
+    SYN[(Synthea<br/>FHIR output)] -.-> BP[build_pool.py]
+    BP -.-> POOL[(reference pool<br/>+ answer key)]
   end
 
   subgraph Load
-    DATA --> LOAD[load.py]
-    LOAD --> ENG[(Engine<br/>under test)]
+    POOL --> LOAD[load.py<br/>--pool --scale N]
+    LOAD --> EXP[tiling expander<br/>stream]
+    EXP --> ENG[(Engine<br/>under test)]
   end
 
   subgraph Execute
-    SC --> EXEC[execute.py]
-    DATA --> EXEC
+    POOL --> EXEC[execute_synthea.py]
+    QC[querycatalog<br/>Q01–Q06 CQL] --> EXEC
     EXEC <--> ENG
-    EXEC --> SCORE{score:<br/>HTTP + correctness}
+    EXEC --> SCORE{score:<br/>vs tally + differential}
   end
 
   SCORE --> RJSON["results/&lt;engine&gt;.json"]
@@ -71,25 +68,21 @@ flowchart TB
   REQ --> M[mercury-cqf<br/>canonical normalize]
 ```
 
-## 3. Benchmark suite structure
+## 3. Check structure
 
-**What it shows:** how the suite decomposes into the two scenario classes and where
-each is authored — CONF probes as folders, CAP families in code.
+**What it shows:** the two kinds of check and where each is authored — CONF probes
+as folders, the Synthea query set in code.
 
 ```mermaid
 flowchart TD
-  SUITE[suite.yaml<br/>suite_id • defaults • CONF scenario_ids]
-
-  SUITE --> CONF[Conformance<br/>CONF###]
-  CAT[cqf_bench/catalog.py] --> CAP[Capability + Performance<br/>CAP### families]
-
+  CONFSRC[suite.yaml<br/>suite_id • defaults • CONF scenario_ids] --> CONF[Conformance<br/>CONF###]
   CONF --> CFILES[scenario folder<br/>scenario.yaml<br/>method • path • expected_http]
 
-  CAP --> BANDS[bands: L / M / H<br/>result-shaping families]
-  CAP --> GEN[generate.py materializes<br/>libraries • valuesets • expected • inline-data]
+  AK[cqf_bench/answerkey.py<br/>tally oracle] --> Q[Query set<br/>Q01–Q06]
+  QC[cqf_bench/querycatalog.py<br/>BenchSynthea CQL] --> Q
+  Q --> PP[per-patient Library/$evaluate<br/>vs tally + differential]
 
-  CAP --> P[-P resident<br/>preloaded data]
-  CAP --> I[-I inline<br/>data in request bundle]
+  POOL[(Synthea pool<br/>+ answer-key.json)] --> AK
 ```
 
 ## 4. Result comparison flow
@@ -106,7 +99,7 @@ flowchart LR
   CLASS -->|other 4xx| WARN[warning]
   CLASS -->|5xx / timeout| FAIL[fail]
 
-  OK --> VAL{Correctness<br/>validators pass?}
+  OK --> VAL{Agrees with tally<br/>for the patient?}
   VAL -- yes --> PASS[PASS<br/>+ record timing]
   VAL -- no --> XFAIL[FAIL<br/>no timing]
 

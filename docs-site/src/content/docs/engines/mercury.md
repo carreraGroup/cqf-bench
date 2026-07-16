@@ -72,8 +72,8 @@ docker run -d --name mercury-cqf-bench -p 8080:8080 \
 
 ## Capability scenarios
 
-The TPCQF suite exercises both preload (`CAP###-P`) and inline (`CAP###-I`)
-capability scenarios against Mercury.
+CQF Bench evaluates the Synthea-native query set (`Q01`–`Q06`) per patient via
+`Library/$evaluate` against Mercury's resident data, checked against the tally.
 
 ## What the `mercury-cqf` adapter does
 
@@ -88,40 +88,42 @@ the adapter.
 ## Run the benchmark
 
 ```bash
-python scripts/generate.py --out corpus/ --scale 100
-
 python scripts/load.py \
-  --corpus corpus/ \
+  --pool bench/pools/tiny --scale 500 \
   --engines bench/config/local.engines.yaml \
   --engine mercury-local
 
-python scripts/execute.py \
-  --corpus corpus/ \
+python scripts/execute_synthea.py \
+  --pool bench/pools/tiny --scale 500 \
   --engines bench/config/local.engines.yaml \
-  --engine mercury-local \
-  --select all
+  --engine mercury-local
 
 python scripts/report.py results/mercury-local.json
 ```
 
-`execute.py` writes `results/mercury-local.json`; `report.py` renders the HTML +
-Markdown artifacts.
+`execute_synthea.py` writes `results/mercury-local.json`; `report.py` renders the
+HTML + Markdown artifacts.
 
 ## Observed behavior (May 28, 2026)
 
 These notes are engine-specific observations from local benchmark runs.
 
-- Mercury executed full `TPCQF` runs with stable transport in the tested setup.
-- In full capability validation at scale 100, Mercury passed CAP scenarios that
-  match currently supported operations, including CAP002/CAP003 parity and
-  correctness checks for CAP004, CAP006, CAP008, and CAP011.
+:::note
+These observations predate the Synthea-corpus pivot and reference the retiring
+`CAP###` capability suite. They are kept as historical context.
+:::
+
+- Mercury executed full runs with stable transport in the tested setup.
+- In full capability validation, Mercury passed the scenarios matching its
+  currently supported operations, including value-set retrieve/predicate parity and
+  correctness on projection, semi-join, sort, and `let` constructs.
 - Preload-library and preload-data paths behaved consistently after lifecycle
   cleanup fixes in the harness.
 
 For reproducible comparisons, record:
 
-1. the corpus parameters (`--scale`, `--seed`) and the executed `--select` set,
-2. scale and timeout,
+1. the data parameters — `(pool, scale, seed)` — and the `pool_sha256`,
+2. per-request timeout,
 3. image tag and digest (or local build commit),
 4. report JSON artifacts.
 

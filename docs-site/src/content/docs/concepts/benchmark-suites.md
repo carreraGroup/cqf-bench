@@ -5,9 +5,9 @@ description: How suites group scenarios, set defaults, and define HTTP outcome p
 
 A **suite** groups the reference **conformance** probes, sets shared defaults, and
 declares a default HTTP outcome policy. The reference suite is **TPCQF**, defined in
-`bench/scenarios/tpcqf/suite.yaml`. The suite lists **only `CONF###` ids** —
-capability scenarios are defined in code in `cqf_bench/catalog.py`, not in the suite
-file.
+`bench/scenarios/tpcqf/suite.yaml`. The suite lists **only `CONF###` ids** — the
+Synthea query set is defined in code (`cqf_bench/querycatalog.py`) and run by
+`execute_synthea.py`, not listed here.
 
 ## Anatomy of a suite
 
@@ -54,9 +54,8 @@ bench/scenarios/tpcqf/
 
 Each conformance scenario is a single `scenario.yaml` — one request, classified by
 HTTP status. There is no CQL file, no expected-answer file, and no data fixtures.
-Capability scenarios are materialized from the catalog by `generate.py` and live
-under the corpus output directory, not the suite folder. See
-[Test Cases](/cqf-bench/concepts/test-cases/) for the per-scenario detail.
+The Synthea query set lives in code (`cqf_bench/querycatalog.py`), not in this suite
+folder. See [Test Cases](/cqf-bench/concepts/test-cases/) for the per-check detail.
 
 ## Defaults
 
@@ -68,11 +67,11 @@ under the corpus output directory, not the suite folder. See
 - `warmup_requests` — warmup requests issued before timing.
 - `requests_per_patient` — requests issued per synthetic patient.
 
-The `--timeout` flag on `load.py` / `execute.py` overrides the suite's
+The `--timeout` flag on `load.py` / `execute_synthea.py` overrides the suite's
 `timeout_seconds` at run time; a scenario's own fields override the suite for that
-scenario. Selectivity is not a suite default — it is a property of the shared corpus
-design and each scenario's predicate (see
-[Test Cases](/cqf-bench/concepts/test-cases/#selectivity-and-result-shaping)).
+scenario. Selectivity is not a suite default — with the Synthea corpus it is
+*measured* per code and targeted by each query (see
+[Test Cases](/cqf-bench/concepts/test-cases/#selectivity)).
 
 ## HTTP outcome policy
 
@@ -103,6 +102,6 @@ ignored orphans).
 ## Authoring your own
 
 To add conformance coverage, create a `CONF###` folder with a `scenario.yaml`
-and list its id in `suite.yaml`. To add capability coverage, add a CAP family in
-`cqf_bench/catalog.py` (CQL + the exact per-archetype expected answer). See
-[Contributing](/cqf-bench/contributing/).
+and list its id in `suite.yaml`. To add capability coverage, add a query to the
+Synthea set — a tally predicate in `cqf_bench/answerkey.py` plus its CQL twin in
+`cqf_bench/querycatalog.py`. See [Contributing](/cqf-bench/contributing/).
