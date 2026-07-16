@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""cqf-bench execute-bzx — reproduce Blaze's $evaluate-measure counts cross-engine.
+"""cqf-bench execute-fixtures — run the fixture-backed queries Q10-Q19 cross-engine.
 
-Runs the Blaze-derived (BZX) fixtures as external conformance anchors: for each fixture it
+Runs the fixture-backed queries (Q10-Q19) as external correctness anchors: for each fixture it
 resets the engine (fresh-engine-state), loads the self-contained bundle, evaluates the measure,
 and checks the population count against Blaze's published `first_population_count`.
 
 Point this at a DEDICATED, EMPTY engine (fixtures reuse ids and the measure spans the whole
 population) — not one loaded with a corpus.
 
-    python scripts/execute_bzx.py --engine mercury-bzx
+    python scripts/execute_fixtures.py --engine mercury-fixtures
 """
 from __future__ import annotations
 
@@ -19,13 +19,13 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from cqf_bench.execbzx import BzxRunner  # noqa: E402
+from cqf_bench.execfixtures import FixtureRunner  # noqa: E402
 from cqf_bench.loading import load_engines  # noqa: E402
 from cqf_bench.progress import ProgressBoard  # noqa: E402
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(prog="execute_bzx.py", description=__doc__,
+    ap = argparse.ArgumentParser(prog="execute_fixtures.py", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--suite", type=Path, default=Path("bench/scenarios/blaze-derived"))
     ap.add_argument("--engines", type=Path, default=Path("bench/config/local.engines.yaml"))
@@ -41,20 +41,20 @@ def main() -> int:
 
     all_results = {}
     for engine in engines:
-        runner = BzxRunner(engine, args.suite, timeout=args.timeout)
+        runner = FixtureRunner(engine, args.suite, timeout=args.timeout)
         n = len(runner.scenarios)
-        print(f"BZX: {n} fixtures vs {engine.name} (fresh-engine-state per fixture)")
+        print(f"Q10-Q19: {n} fixtures vs {engine.name} (fresh-engine-state per fixture)")
         t0 = time.perf_counter()
         with ProgressBoard([(engine.name, n)]) as board:
             records = runner.run_all(progress=lambda d, ph: board.advance(engine.name, d, ph))
             board.finish(engine.name)
         secs = time.perf_counter() - t0
-        out = {"engine": engine.name, "base_url": engine.base_url, "suite": "BZX",
+        out = {"engine": engine.name, "base_url": engine.base_url, "suite": "Q",
                "seconds": secs, "scenarios": records}
-        (args.out / f"{engine.name}-bzx.json").write_text(json.dumps(out, indent=2) + "\n")
+        (args.out / f"{engine.name}-fixtures.json").write_text(json.dumps(out, indent=2) + "\n")
         all_results[engine.name] = records
 
-    print("\nBZX conformance (engine count vs Blaze's published first_population_count):")
+    print("\nFixture anchors Q10-Q19 (engine count vs the published first_population_count):")
     engines_n = list(all_results)
     fids = [r["id"] for r in next(iter(all_results.values()))]
     print(f"  {'fixture':8} {'Blaze':>6}  " + "  ".join(f"{e[:18]:>20}" for e in engines_n))

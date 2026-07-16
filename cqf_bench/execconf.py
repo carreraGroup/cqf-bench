@@ -1,6 +1,6 @@
 """CONF — CQF / Clinical Reasoning **REST endpoint conformance** probes.
 
-Orthogonal to CQL capability (Q##) and to correctness (BZX###): CONF answers "does this engine
+Orthogonal to CQL capability and correctness (the Q## queries): CONF answers "does this engine
 *expose* the CQF operations at all?" — you cannot benchmark a framework you can't reach. Each
 probe issues one request (`GET /metadata`, `POST /Library/$evaluate`, `Measure/$evaluate-measure`,
 `$care-gaps`, `$collect-data`, `PlanDefinition/$apply`, …) and classifies the HTTP status into

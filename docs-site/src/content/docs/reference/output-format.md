@@ -91,10 +91,11 @@ record instead (reusing the conformance bucket the report already understands):
 | `latency_ms` | Latency stats (`p50`, `p95`, `max`, `mean`) over the timed (correct) requests. |
 | `errors` | Up to three human-readable disagreement notes (`<id>: got X want Y`, or `<id>: HTTP nnn`). |
 
-The other test families write results JSON in the same envelope, rendered through
-the same `report.py`: `execute_bzx.py` emits `BZX###` rows (Blaze-derived expected
-vs. reported population counts) and `execute_conf.py` emits `CONF###` conformance
-rows (with `conformance` and `http_status`). See the
+The other execute scripts write results JSON in the same envelope, rendered through
+the same `report.py`: `execute_fixtures.py` emits `Q10`–`Q19` rows (published
+expected vs. reported population counts) to `results/<engine-name>-fixtures.json`,
+and `execute_conf.py` emits `CONF###` conformance rows (with `conformance` and
+`http_status`). See the
 [Scenario Catalog](/cqf-bench/reference/scenario-catalog/).
 
 ## Markdown summary

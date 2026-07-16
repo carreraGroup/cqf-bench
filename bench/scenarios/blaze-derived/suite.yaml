@@ -1,5 +1,5 @@
-suite_id: BZX
-description: 'Curated cross-engine CQL measure compatibility fixtures derived from Blaze''s evaluate-measure
+suite_id: Q
+description: 'Fixture-backed queries Q10-Q19, contributed to the Q namespace. Derived, with thanks, from the Blaze project''s evaluate-measure
   integration tests. Correctness-only: latency results are not comparable unless setup isolation is outside
   timing.'
 source:
@@ -9,13 +9,13 @@ execution:
   operation: Measure/$evaluate-measure
   isolation: fresh-engine-state-per-scenario
 scenario_ids:
-- BZX001
-- BZX002
-- BZX003
-- BZX004
-- BZX005
-- BZX006
-- BZX007
-- BZX008
-- BZX009
-- BZX010
+- Q10
+- Q11
+- Q12
+- Q13
+- Q14
+- Q15
+- Q16
+- Q17
+- Q18
+- Q19

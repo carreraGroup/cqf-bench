@@ -1,15 +1,25 @@
-# Blaze-derived CQL measure fixtures
+# Blaze-derived CQL measure fixtures — `Q10`–`Q19`
 
-This directory is a curated, correctness-focused subset of the Apache-2.0
+This directory holds the **fixture-backed** half of the query set: `Q10`–`Q19`.
+They are a curated, correctness-focused subset of the Apache-2.0
 [Blaze](https://github.com/samply/blaze) `Measure/$evaluate-measure` integration
-tests. It complements CQF Bench's CAP scenarios with compact edge cases and
-asserted population results. It is not a Blaze performance benchmark.
+tests, contributed to the same `Q` namespace as the pool-backed `Q01`–`Q09`. They
+are compact edge cases with asserted population results — not a Blaze performance
+benchmark.
 
-## Why this is a separate suite
+**With thanks to the Blaze maintainers** for developing and openly publishing these
+fixtures. Because each expected count comes from an independent, separately
+maintained engine, an engine agreeing with them is strong external evidence rather
+than self-consistency.
 
-The built-in CAP suite evaluates patient-context expressions. These fixtures
-evaluate population measures. Keeping them separate avoids treating
-`Library/$evaluate` and `Measure/$evaluate-measure` as interchangeable APIs.
+## Why these run separately
+
+`Q01`–`Q09` are pool-backed: Synthea data, patient-context expressions, checked
+against the tally oracle (`scripts/execute_synthea.py`). `Q10`–`Q19` are
+fixture-backed: each carries its own data bundle and CQL and evaluates a population
+measure (`scripts/execute_fixtures.py`). Keeping the two execution styles distinct
+avoids treating `Library/$evaluate` and `Measure/$evaluate-measure` as
+interchangeable APIs.
 
 Every scenario must start with fresh engine state. Upstream fixtures reuse ids
 such as `Patient/0`, `Library/0`, and `Measure/0`; loading multiple scenarios

@@ -1,4 +1,4 @@
-"""BZX runner wiring: loads the fixtures, resets between them, evaluates, compares to Blaze's
+"""Fixture runner wiring: loads Q10-Q19, resets between them, evaluates, compares to the
 published counts. A stateful fake engine returns the expected count per fixture so we exercise
 the runner without a live server (the live cross-engine reproduction is a separate concern).
 """
@@ -7,14 +7,14 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from cqf_bench import execbzx
+from cqf_bench import execfixtures
 from cqf_bench.loading import EngineConfig
 
 SUITE = Path(__file__).resolve().parents[1] / "bench" / "scenarios" / "blaze-derived"
 
 
 def test_suite_loads_all_fixtures():
-    scenarios = execbzx.load_bzx_suite(SUITE)
+    scenarios = execfixtures.load_fixture_suite(SUITE)
     assert len(scenarios) == 10
     for s in scenarios:
         assert (s.get("expected") or {}).get("first_population_count") is not None
@@ -22,7 +22,7 @@ def test_suite_loads_all_fixtures():
 
 
 def test_runner_reproduces_expected_counts(monkeypatch):
-    scenarios = execbzx.load_bzx_suite(SUITE)
+    scenarios = execfixtures.load_fixture_suite(SUITE)
     expected_by_order = [(s["expected"] or {}).get("first_population_count") for s in scenarios]
     state = {"eval": 0}
 
@@ -35,9 +35,9 @@ def test_runner_reproduces_expected_counts(monkeypatch):
             return (200, {}, json.dumps(report).encode())
         return (200, {}, b"{}")  # $clear-cache, DELETE data/{i}, load bundle
 
-    monkeypatch.setattr(execbzx, "_http", fake_http)
+    monkeypatch.setattr(execfixtures, "_http", fake_http)
     cfg = EngineConfig(name="fake", base_url="http://stub")
-    records = execbzx.BzxRunner(cfg, SUITE).run_all()
+    records = execfixtures.FixtureRunner(cfg, SUITE).run_all()
     assert len(records) == 10
     for r in records:
         assert r["passed"] is True, r
@@ -52,7 +52,7 @@ def test_runner_flags_disagreement(monkeypatch):
             return (200, {}, json.dumps(report).encode())
         return (200, {}, b"{}")
 
-    monkeypatch.setattr(execbzx, "_http", fake_http)
+    monkeypatch.setattr(execfixtures, "_http", fake_http)
     cfg = EngineConfig(name="fake", base_url="http://stub")
-    records = execbzx.BzxRunner(cfg, SUITE).run_all()
+    records = execfixtures.FixtureRunner(cfg, SUITE).run_all()
     assert all(r["passed"] is False for r in records)  # 999 != any published count

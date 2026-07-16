@@ -1,5 +1,5 @@
-id: BZX007
-suite: BZX
+id: Q16
+suite: Q
 name: Sort with missing onset values
 kind: measure-compatibility
 features:

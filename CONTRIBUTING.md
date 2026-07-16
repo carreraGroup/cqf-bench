@@ -45,18 +45,20 @@ Environment variables for engine headers: see [`.env.example`](.env.example).
 
 ## Adding a test
 
-There are three test families (see [docs/TEST_CATALOG.md](docs/TEST_CATALOG.md)).
+There are two test families (see [docs/TEST_CATALOG.md](docs/TEST_CATALOG.md)).
 
-**CQL capability (`Q##`)** — add a novel query to the query set:
+**Pool-backed CQL capability (`Q01–Q09`)** — add a novel query to the query set:
 1. Add the Python predicate + a `Query(...)` entry in `cqf_bench/answerkey.py` (the independent
    tally oracle — keep the predicate *tally-able*: membership, thresholds, simple joins).
 2. Add the matching CQL `define "Q0n"` in `cqf_bench/querycatalog.py`.
 3. Regenerate the pool's `answer-key.json` (`scripts/build_pool.py`, or re-run `answerkey.tally`),
-   then verify cross-engine (`scripts/execute_synthea.py`) — both engines must agree with the tally.
+   then verify cross-engine (`scripts/execute_synthea.py`) — at least two engines must agree with
+   the tally.
 
-**Blaze-derived (`BZX###`)** — import an upstream Blaze evaluate-measure fixture with
-`scripts/import_blaze_fixtures.py` (pins provenance + license); it becomes a conformance anchor
-checked against Blaze's published population count.
+**Fixture-backed CQL capability (`Q10–Q19`)** — import an upstream evaluate-measure fixture with
+`scripts/import_blaze_fixtures.py` (pins provenance + license), then run it with
+`scripts/execute_fixtures.py` against a dedicated, empty engine. It becomes a correctness anchor
+checked against a published expected population count.
 
 **REST conformance (`CONF###`)** — folder-based. Add `bench/scenarios/tpcqf/<CONF_ID>/scenario.yaml`:
 

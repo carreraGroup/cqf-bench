@@ -1,5 +1,5 @@
-id: BZX006
-suite: BZX
+id: Q15
+suite: Q
 name: Choice date extraction and between
 kind: measure-compatibility
 features:

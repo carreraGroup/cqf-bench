@@ -30,12 +30,12 @@ in the repository.
 
 ## Adding a scenario
 
-There are three check families, authored in different places. The engine-neutral
+There are two check families, authored in different places. The engine-neutral
 definition of each is the
 [CQL Benchmark Specification](/cqf-bench/reference/specification/) — read it before
 adding a test.
 
-**Query set (`Q##`)** is defined in code. A query is a pair: a **tally predicate**
+**Pool-backed queries (`Q01`–`Q09`)** are defined in code. A query is a pair: a **tally predicate**
 in [`cqf_bench/answerkey.py`](https://github.com/carreraGroup/cqf-bench/blob/master/cqf_bench/answerkey.py)
 (the Python oracle, computed from the pool) and its **CQL twin** in
 [`cqf_bench/querycatalog.py`](https://github.com/carreraGroup/cqf-bench/blob/master/cqf_bench/querycatalog.py)
@@ -50,11 +50,16 @@ scale. To add one:
 3. Verify cross-engine with `execute_synthea.py` — at least **two** engines must
    agree with the tally on every patient.
 
-**Blaze-derived anchors (`BZX###`)** are imported, not hand-authored. Run
-`scripts/import_blaze_fixtures.py` to pull an upstream Blaze `$evaluate-measure`
-fixture into `bench/scenarios/blaze-derived/<BZX_ID>/` (pinning its provenance and
-license and its published expected population count), then run `execute_bzx.py` to
-confirm engines reproduce Blaze's number.
+**Fixture-backed queries (`Q10`–`Q19`)** are imported, not hand-authored. They were
+originally derived from the [Blaze](https://github.com/samply/blaze) project's
+`$evaluate-measure` integration-test fixtures — with thanks to the Blaze maintainers
+for making them available — and keep their upstream provenance. Run
+`scripts/import_blaze_fixtures.py` to pull an upstream `$evaluate-measure` fixture
+into `bench/scenarios/blaze-derived/<Q_ID>/` (pinning its provenance and license and
+its published expected population count), then run `execute_fixtures.py` to confirm
+engines reproduce the published number. Because that number comes from an
+independent, separately maintained engine, agreement is external evidence rather
+than self-consistency.
 
 **Conformance scenarios (`CONF###`)** are folder-based. Create a directory under
 `bench/scenarios/tpcqf/<CONF_ID>/` containing a `scenario.yaml` with the request
@@ -84,8 +89,8 @@ Adapters translate requests; they don't gate which checks run. See
 
 ## Style expectations
 
-- Keep check IDs (`Q##`, `BZX###`, `CONF###`) **stable and deterministic**.
-- Prefer explicit `expected_http` (CONF) and tally-able predicates (`Q##`) over
+- Keep check IDs (`Q##`, `CONF###`) **stable and deterministic**.
+- Prefer explicit `expected_http` (CONF) and tally-able predicates (`Q01`–`Q09`) over
   implicit behavior.
 - Keep query predicates tally-able so the answer key stays trustworthy and composes
   at scale.

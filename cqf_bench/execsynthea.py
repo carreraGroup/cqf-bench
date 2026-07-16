@@ -222,7 +222,7 @@ class SyntheaExecutor:
         import urllib.parse
         qs = urllib.parse.urlencode({"periodStart": "2000-01-01", "periodEnd": "2030-12-31",
                                      "reportType": "population"})
-        # Params in the query string (BZX/Blaze style) AND as a Parameters body — Mercury
+        # Params in the query string (Blaze style) AND as a Parameters body — Mercury
         # requires a non-empty JSON body; CQF Ruler reads the query string.
         body = json.dumps({"resourceType": "Parameters", "parameter": [
             {"name": "periodStart", "valueDate": "2000-01-01"},

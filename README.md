@@ -42,11 +42,15 @@ Use [GETTING_STARTED.md](GETTING_STARTED.md) for a minimal setup and run flow:
 The corpus is a **Synthea reference pool** tiled to any scale at load time, with a frozen
 **tally answer key** — see [docs/SYNTHEA_CORPUS.md](docs/SYNTHEA_CORPUS.md).
 
-- `Q01–Q06` query set: Synthea-native CQL over real codes at measured selectivity, checked
+- `Q01–Q09` (pool-backed): Synthea-native CQL over real codes at measured selectivity, checked
   per patient (`Library/$evaluate`) and whole-cohort (`Measure/$evaluate-measure`) against the
-  answer key.
-- `BZX###` fixtures: Blaze-derived, isolated `Measure/$evaluate-measure` conformance anchors
-  — reproduce Blaze's published population counts cross-engine (`scripts/execute_bzx.py`).
+  answer key (`scripts/execute_synthea.py`).
+- `Q10–Q19` (fixture-backed): self-contained bundles + CQL, run in isolation against a published
+  expected `Measure/$evaluate-measure` population count (`scripts/execute_fixtures.py`). Originally
+  derived from the [Blaze](https://github.com/samply/blaze) project's evaluate-measure test suite
+  — with thanks to the Blaze maintainers for making them available. The counts come from an
+  independent, separately-maintained engine, so agreement is strong external evidence rather than
+  self-consistency.
 
 Core library and scripts (the load → execute → report flow):
 
@@ -57,12 +61,13 @@ Core library and scripts (the load → execute → report flow):
   engine(s) (local or remote); or `--corpus <dir>` for a materialized corpus.
 - `scripts/execute_synthea.py` — run the query set (`--mode per-patient|measure`) and record
   results JSON.
-- `scripts/execute_bzx.py` — reproduce Blaze's BZX counts cross-engine (correctness anchors).
+- `scripts/execute_fixtures.py` — run `Q10–Q19` against their expected counts cross-engine
+  (correctness anchors; needs a dedicated, empty engine).
 - `scripts/report.py` — render results into a branded HTML + Markdown report.
 - `scripts/build_pool.py`, `scripts/profile.py`, `scripts/expand.py` — maintainer tools
   (build a pool from Synthea, fingerprint it, materialize an expanded corpus).
 - `bench/pools/tiny/` — the in-git reference pool; `bench/config/engines.example.yaml` —
-  engine config template; `bench/scenarios/blaze-derived/` — BZX fixtures (Apache-2.0,
+  engine config template; `bench/scenarios/blaze-derived/` — the `Q10–Q19` fixtures (Apache-2.0,
   provenance-pinned).
 
 > The parametric TPC-H-style corpus (and its `generate.py`/`execute.py`, `--selectivity`/

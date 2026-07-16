@@ -1,4 +1,4 @@
-"""BZX (Blaze-derived) fixtures — reproduce Blaze's published $evaluate-measure counts.
+"""Fixture-backed queries (Q10-Q19) — reproduce published $evaluate-measure counts.
 
 Correctness-only **external conformance anchors**: each fixture is a self-contained transaction
 bundle imported byte-for-byte from Blaze's own evaluate-measure integration tests, with an
@@ -27,10 +27,10 @@ RESET_PATIENT_IDS = 12
 _UNSUPPORTED_STATUS = {404, 405, 501}
 
 
-def load_bzx_suite(suite_dir: Path) -> list[dict]:
+def load_fixture_suite(suite_dir: Path) -> list[dict]:
     suite_dir = Path(suite_dir)
     scenarios = []
-    for d in sorted(suite_dir.glob("BZX*")):
+    for d in sorted(suite_dir.glob("Q*")):
         sc_path = d / "scenario.yaml"
         if not sc_path.exists():
             continue
@@ -40,11 +40,11 @@ def load_bzx_suite(suite_dir: Path) -> list[dict]:
     return scenarios
 
 
-class BzxRunner:
+class FixtureRunner:
     def __init__(self, cfg: EngineConfig, suite_dir: Path, timeout: float = 120.0):
         self.cfg = cfg
         self.timeout = timeout
-        self.scenarios = load_bzx_suite(suite_dir)
+        self.scenarios = load_fixture_suite(suite_dir)
 
     def _hdrs(self) -> dict:
         return {"Content-Type": "application/fhir+json", **self.cfg.headers}

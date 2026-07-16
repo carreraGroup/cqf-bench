@@ -23,7 +23,7 @@ exercise distinct CQL shapes:
   Q08 exists body weight > 50 kg and status final    —    boolean, compound predicate
   Q09 at least 30 Conditions                         —    boolean, aggregate threshold
 
-Q07-Q09 are novel operators beyond the Blaze/BZX set (see docs/CQL_BENCHMARK_SPEC.md).
+Q07-Q09 are novel operators beyond the fixture-backed set (see docs/CQL_BENCHMARK_SPEC.md).
 """
 from __future__ import annotations
 
@@ -172,7 +172,7 @@ def seed_queries() -> list[Query]:
               q_count_condition_in_vs(VS_DENTAL)),
         Query("Q06", "exists Procedure whose reason is a VS_dental Condition", "boolean",
               q_exists_procedure_reason_in_vs(VS_DENTAL)),
-        # Novel CQF Bench operators beyond the Blaze/BZX set — anti-join, compound, aggregate.
+        # Novel CQF Bench operators beyond the fixture-backed set — anti-join, compound, aggregate.
         Query("Q07", "exists VS_dental Condition NOT referenced by a Procedure (anti-join)",
               "boolean", q_exists_vs_condition_without_procedure(VS_DENTAL)),
         Query("Q08", "exists body weight (29463-7) > 50 kg AND status = final (compound)",

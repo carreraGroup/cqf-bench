@@ -61,25 +61,35 @@ engines. Adapters are selected per engine via the `adapter` field. See
 A **suite** is the reference set of conformance probes with shared defaults
 (`timeout_seconds`, `concurrency`, …) and a default HTTP outcome policy. The
 reference suite is `TPCQF`, defined in `bench/scenarios/tpcqf/suite.yaml`, which
-lists its `CONF###` scenarios by ID. The Synthea query set is defined in code, not
-in the suite file. See [Benchmark Suites](/cqf-bench/concepts/benchmark-suites/).
+lists its `CONF###` scenarios by ID. The `Q` suite
+(`bench/scenarios/blaze-derived/suite.yaml`) lists the fixture-backed `Q10`–`Q19`.
+The pool-backed queries (`Q01`–`Q09`) are defined in code, not in a suite file. See
+[Benchmark Suites](/cqf-bench/concepts/benchmark-suites/).
 
 ## Check (query / probe)
 
-CQF Bench runs three families of check:
+CQF Bench runs two families of check: the `Q##` query set and the `CONF###`
+conformance probes.
 
-- **Synthea-native query set (`Q##`)** — one CQL construct per query (`Q01`–`Q09`),
-  evaluated per patient over the Synthea corpus and checked against the tally with
+The `Q##` query set is a single namespace with two execution styles:
+
+- **Pool-backed queries (`Q01`–`Q09`)** — one CQL construct per query, evaluated per
+  patient over the Synthea corpus and checked against the tally with
   [golden validation](/cqf-bench/concepts/golden-validation/). Defined in code in
   `cqf_bench/querycatalog.py` + `cqf_bench/answerkey.py`, run by
   `execute_synthea.py`. Timed only on correct responses.
-- **Blaze-derived anchors (`BZX###`)** — ten correctness fixtures
-  (`BZX001`–`BZX010`) under `bench/scenarios/blaze-derived/`, each with upstream
-  Blaze provenance and a published expected population count. Run by
-  `execute_bzx.py`.
-- **Conformance (`CONF###`)** — endpoint/verb reachability and CQF-conformant
-  status codes. Folder-based under `bench/scenarios/tpcqf/`, one request per probe,
-  untimed. Tests the REST framework, not CQL capability. Run by `execute_conf.py`.
+- **Fixture-backed queries (`Q10`–`Q19`)** — ten self-contained FHIR transaction
+  bundles with their own CQL under `bench/scenarios/blaze-derived/`, each carrying
+  upstream provenance and a published expected population count. Originally derived
+  from the [Blaze](https://github.com/samply/blaze) project's `$evaluate-measure`
+  test suite — with thanks to the Blaze maintainers for making them available — so
+  agreement is external evidence, not self-consistency. Run by
+  `execute_fixtures.py` against a fresh, empty engine per fixture (the fixtures
+  reuse ids such as `Patient/0`). Correctness-only.
+
+**Conformance (`CONF###`)** checks endpoint/verb reachability and CQF-conformant
+status codes. Folder-based under `bench/scenarios/tpcqf/`, one request per probe,
+untimed. Tests the REST framework, not CQL capability. Run by `execute_conf.py`.
 
 See [Test Cases](/cqf-bench/concepts/test-cases/).
 

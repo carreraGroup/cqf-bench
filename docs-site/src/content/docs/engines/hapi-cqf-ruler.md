@@ -66,9 +66,10 @@ docker run -d --name hapi-cqf-ruler -p 8081:8080 \
 
 ## Capability scenarios
 
-CQF Bench evaluates the Synthea-native query set (`Q01`–`Q09`) per patient via
-`Library/$evaluate` against resident data, plus the `BZX###` Blaze-derived
-correctness anchors and the `CONF###` conformance operations. Queries the engine
+CQF Bench evaluates the pool-backed queries (`Q01`–`Q09`) per patient via
+`Library/$evaluate` against resident data, plus the fixture-backed correctness
+anchors (`Q10`–`Q19`, which need a fresh, empty engine) and the `CONF###`
+conformance operations. Queries the engine
 can't evaluate per patient surface as `UNSUPPORTED`; conformance operations an image
 doesn't implement are `UNSUPPORTED` / `WARNING` rather than failed.
 

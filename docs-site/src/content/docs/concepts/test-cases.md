@@ -1,18 +1,24 @@
 ---
 title: Test Cases
-description: The three check families — the per-patient Synthea query set, the Blaze-derived anchors, and the conformance probes — and how each is defined and scored.
+description: The two check families — the Q## query set with its pool-backed and fixture-backed styles, and the conformance probes — and how each is defined and scored.
 ---
 
-A **test case** is a single check. CQF Bench runs three families, defined in
-three different places.
+A **test case** is a single check. CQF Bench runs two families: the `Q##` query
+set and the `CONF###` conformance probes.
+
+The `Q##` namespace is one family with two execution styles. `Q01`–`Q09` are
+**pool-backed**: they run over the shipped Synthea pool and are checked against
+the Python tally oracle plus a ≥2-engine differential. `Q10`–`Q19` are
+**fixture-backed**: each is a self-contained FHIR transaction bundle with its own
+CQL, checked against a published expected population count.
 
 :::tip
-For the full, check-by-check list — the Synthea query set, the `BZX###`
-Blaze-derived anchors, and every `CONF###` spec-conformance probe — see the
+For the full, check-by-check list — every `Q##` query and every `CONF###`
+spec-conformance probe — see the
 [Scenario Catalog](/cqf-bench/reference/scenario-catalog/).
 :::
 
-## Synthea query set (`Q##`)
+## Pool-backed queries (`Q01`–`Q09`)
 
 **Purpose:** data-backed CQL capability and performance over realistic data. Does
 the CQL produce the correct result per patient, and how fast?
@@ -52,26 +58,48 @@ The nine queries span distinct CQL shapes — simple coded existence (`Q01`–`Q
 numeric value threshold (`Q04`), a value-set count (`Q05`), an intra-patient reference
 semi-join (`Q06`), an anti-join (`Q07`), a compound predicate (`Q08`), and an aggregate
 threshold (`Q09`) — while keeping every predicate **tally-able** so the oracle stays
-trustworthy. `Q07`–`Q09` are novel beyond the Blaze-derived set. The answer key carries
+trustworthy. `Q07`–`Q09` are novel operators beyond the fixture-backed set. The answer key carries
 a composable `population_count` for each, so the same queries run whole-cohort under
 `--mode measure` (`Measure/$evaluate-measure`, Blaze-comparable) as well as per patient.
 
-## Blaze-derived anchors (`BZX###`)
+## Fixture-backed queries (`Q10`–`Q19`)
 
-**Purpose:** cross-engine correctness anchors carried over from another engine's own
-test suite, so results can be checked against a published ground truth from outside
-CQF Bench.
+**Purpose:** cross-engine correctness anchors, so results can be checked against a
+published ground truth from outside CQF Bench.
 
-**Where defined:** ten folder-based fixtures `BZX001`–`BZX010` under
-`bench/scenarios/blaze-derived/`. Each carries its upstream **Blaze provenance**
+These ten queries were originally derived from the
+[Blaze](https://github.com/samply/blaze) project's `$evaluate-measure`
+integration-test suite — with thanks to the Blaze maintainers for making them
+available. Because the expected counts come from an independent, separately
+maintained engine, agreement is strong **external evidence** rather than
+self-consistency.
+
+**Where defined:** ten folder-based fixtures `Q10`–`Q19` under
+`bench/scenarios/blaze-derived/` (suite_id `Q`). Each is a self-contained FHIR
+transaction bundle plus its own CQL, and carries its upstream **provenance**
 (repository, revision, source CQL/data/assertion paths, license) and a **published
 expected population count** in `scenario.yaml`.
 
-**How it runs:** `execute_bzx.py` loads each fixture's bundle into a fresh engine
-state and issues `POST /Measure/{id}/$evaluate-measure?…reportType=population`. A
-`BZX###` **PASS** means the returned `MeasureReport` population count equals the
-published count. Because setup isolation is outside timing, these are treated as
-**correctness-only** — latency is not comparable across engines.
+**How it runs:** `execute_fixtures.py` loads each fixture's bundle into a fresh
+engine state and issues `POST /Measure/{id}/$evaluate-measure?…reportType=population`.
+Fixtures reuse ids (`Patient/0`, `Measure/0`), so each needs fresh engine state — a
+dedicated, empty engine, not one loaded with a pool. A **PASS** means the returned
+`MeasureReport` population count equals the published count. Because setup isolation
+sits outside timing, these are treated as **correctness-only** — latency is not
+comparable across engines.
+
+| ID | Name | Declared features |
+| --- | --- | --- |
+| `Q10` | Primitive gender and data-absent-reason extension | primitive-elements, extensions, null-semantics |
+| `Q11` | Specimen context and BMI quantity | specimen-context, quantity, resource-retrieve |
+| `Q12` | Procedure to Condition relationship join | with-clause, reference-join |
+| `Q13` | Incompatible quantity handling | quantity, ucum, incompatible-units, null-semantics |
+| `Q14` | Diagnosis and encounter temporal relationship | temporal, interval |
+| `Q15` | Choice date extraction and between | choice-types, date, between, temporal |
+| `Q16` | Sort with missing onset values | sort, missing-data, choice-types, stratifier |
+| `Q17` | Observation components and typed quantities | observation-component, ofType, quantity, ucum |
+| `Q18` | Primitive code membership in a ValueSet | valueset, membership, primitive-code |
+| `Q19` | Encounter interval during measurement period | encounter, interval, during, measurement-period |
 
 ## Conformance (`CONF###`)
 
@@ -126,7 +154,8 @@ type-level forms — `/metadata`, `/$cql`, `Library/$evaluate`,
 ## CQL and the corpus
 
 Query CQL runs in **`context Patient`**, so counts and booleans are **per patient**,
-not totals across the whole server. Every query evaluates against the realistic
+not totals across the whole server. The pool-backed queries evaluate against the
+realistic
 [Synthea corpus](/cqf-bench/concepts/synthea-corpus/): a small seeded reference pool
 of real Synthea patients, tiled up to the requested scale by a deterministic,
 predicate-preserving expander. Because tiling holds every query-relevant field

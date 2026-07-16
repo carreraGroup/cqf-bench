@@ -10,12 +10,12 @@ reference pool** that `load.py` tiles to the scale you ask for (see
 [Synthea Corpus & Composability](/cqf-bench/concepts/synthea-corpus/)).
 
 :::note[Where the query set lives]
-The **Synthea-native query set (`Q##`)** is defined in code — the tally oracle in
+The **pool-backed queries (`Q01`–`Q09`)** are defined in code — the tally oracle in
 [`cqf_bench/answerkey.py`](https://github.com/carreraGroup/cqf-bench/blob/master/cqf_bench/answerkey.py)
 and its executable CQL twin in
 [`cqf_bench/querycatalog.py`](https://github.com/carreraGroup/cqf-bench/blob/master/cqf_bench/querycatalog.py).
 There is no per-query YAML, data file, or `--selectivity` knob. **Conformance
-(`CONF###`) scenarios** and the **Blaze-derived anchors (`BZX###`)** are the
+(`CONF###`) scenarios** and the **fixture-backed queries (`Q10`–`Q19`)** are the
 folder-based scenarios (CONF schema below). See
 [Contributing → Adding a scenario](/cqf-bench/contributing/#adding-a-scenario).
 :::
@@ -173,12 +173,14 @@ expected_http:
 ## Reference pool layout (read-only)
 
 A pool directory (e.g. `bench/pools/tiny`) is built by `build_pool.py` — you don't
-edit it, but its contents are useful to know when debugging:
+edit it, but its contents are useful to know when debugging. Only the *data* is a
+single file; the manifest, answer key, and fingerprint sit unpacked beside it, so
+you can read them without extracting anything:
 
 | Path | Contents |
 | --- | --- |
-| `manifest.json` | `scale` (patients), `total_resources`, `pool_sha256`, shard list, format, and a `source` block with provenance (`synthea_version`, `seed`, `region`). |
-| `data/` | Sharded, compressed NDJSON (zstd/gzip) of the patient-grouped pool. |
+| `manifest.json` | `layout` (`synthea-pool-v2`), `scale` (patients), `total_resources`, `pool_sha256`, a `data` object (`file`, `patients`, `resources`, `stored_bytes`) describing the single data file, format, and a `source` block with provenance (`synthea_version`, `seed`, `region`). |
+| `data/pool.ndjson.zst` | The pool's patient-grouped, compressed NDJSON — **one** file, never split. `pool_sha256` is the sha256 of exactly this file. (An expanded corpus from `expand.py` is `data/patients.ndjson.zst`.) |
 | `answer-key.json` | The frozen tally oracle — per query, `per_patient` values and a `population_count`. |
 | `fingerprint.json` / `fingerprint.md` | The statistical fingerprint (resource mix, selectivity spectrum, value distributions) from `profile.py`. |
 | `stats.parquet` | Compact stats sidecar. |

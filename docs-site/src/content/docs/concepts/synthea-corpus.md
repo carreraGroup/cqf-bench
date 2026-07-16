@@ -93,9 +93,23 @@ execute and report). Running Synthea itself is a *maintainer* step
   Parquet-blob was *worse*, and a lossy columnar re-inflate saved only ~2.5× while
   dropping query-relevant fields (e.g. `Observation.component` blood-pressure
   values) — so Parquet is kept only as a small **stats sidecar**.
+- **One data file, never split.** A pool's resources live in exactly one compact
+  file, `data/pool.ndjson.zst`, at every scale and every tier. (A materialized
+  expanded corpus is likewise a single `data/patients.ndjson.zst`.)
 - **Distribution manifest.** `manifest.json` records `pool_sha256`, `scale`
-  (patients), `total_resources`, the shard files, and provenance
-  (`synthea_version`, `seed`, `region`).
+  (patients), `total_resources`, a `data` object describing the single data file
+  (`{file, patients, resources, stored_bytes}`), and provenance
+  (`synthea_version`, `seed`, `region`). The layout version is `synthea-pool-v2`.
+
+The pool itself is a **directory**, not an archive: `manifest.json`,
+`answer-key.json`, `fingerprint.json`/`.md`, and `stats.parquet` sit unpacked beside
+`data/`, so the manifest and answer key stay readable without extracting anything.
+Only the *data* is a single file.
+
+`pool_sha256` is simply the sha256 of that one data file. For the committed `tiny`
+pool it is
+`b1f2811d7facef0b834a323576aca12a4f424275baf8af828910683860cc7887`
+(short `b1f2811d…`).
 
 ### Distribution tiers — nothing large in git
 

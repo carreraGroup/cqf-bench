@@ -7,7 +7,7 @@ description: >-
   placeholder resources (e.g. Measure/Test), so a working endpoint with no such resource
   returns 404 (warning) — the buckets measure "how the endpoint responds", not just presence.
   CQL capability tests are the Q## query set (cqf_bench/querycatalog.py); Blaze-derived
-  correctness anchors are BZX### (bench/scenarios/blaze-derived).
+  correctness anchors are Q10-Q19 (bench/scenarios/blaze-derived).
 scenario_ids:
 - CONF001
 - CONF002

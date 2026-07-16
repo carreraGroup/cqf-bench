@@ -1,5 +1,5 @@
-id: BZX003
-suite: BZX
+id: Q12
+suite: Q
 name: Procedure to Condition relationship join
 kind: measure-compatibility
 features:

@@ -1,5 +1,5 @@
-id: BZX010
-suite: BZX
+id: Q19
+suite: Q
 name: Encounter interval during measurement period
 kind: measure-compatibility
 features:

@@ -7,6 +7,8 @@ Execution and reporting write artifacts to the `results/` directory:
 
 - `results/<engine-name>.json` — `execute_synthea.py` writes one complete,
   machine-readable report per engine.
+- `results/<engine-name>-fixtures.json` — `execute_fixtures.py` writes the
+  fixture-backed (`Q10`–`Q19`) results per engine, with `"suite": "Q"`.
 - `results/report.html` and `results/report.md` — `report.py` renders the
   per-engine JSON files into a branded scorecard (HTML) and a human-readable
   Markdown summary, including a median-p50 latency bar chart and the scenario
@@ -30,7 +32,7 @@ expected counts. Two runs against the same `pool_sha256` are directly comparable
 
 ## How outcomes are scored
 
-### Query set (`Q##`)
+### Pool-backed queries (`Q01`–`Q09`)
 
 Query rows use [golden validation](/cqf-bench/concepts/golden-validation/): a correct
 HTTP status **and** agreement with the **tally** answer key on **every** exercised
@@ -47,13 +49,18 @@ per-patient `Library/$evaluate` is reported as `UNSUPPORTED` — a capability fi
 not a failure. **Timing is shown only for PASS rows**, so a fast-but-wrong response
 never earns a latency number.
 
-### Blaze-derived anchors (`BZX##`)
+### Fixture-backed queries (`Q10`–`Q19`)
 
-Scored by correctness against a **published** expected count. `execute_bzx.py` loads
-each fixture into a fresh engine state and evaluates its measure; a row is `PASS` when
-the returned `MeasureReport` population count equals the Blaze-published count, `FAIL`
-otherwise. Because setup isolation sits outside timing, `BZX##` rows are
-correctness-only and latency is not compared across engines.
+Scored by correctness against a **published** expected count.
+`execute_fixtures.py` loads each fixture into a fresh, empty engine state and
+evaluates its measure; a row is `PASS` when the returned `MeasureReport` population
+count equals the published count, `FAIL` otherwise. Because those counts come from an
+independent, separately maintained engine — these fixtures were originally derived
+from the [Blaze](https://github.com/samply/blaze) project's evaluate-measure test
+suite, with thanks to the Blaze maintainers for making them available — agreement is
+external evidence rather than self-consistency. Because setup isolation sits outside
+timing, `Q10`–`Q19` rows are correctness-only and latency is not compared across
+engines.
 
 ### Conformance scenarios
 

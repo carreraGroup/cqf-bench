@@ -1,5 +1,5 @@
-id: BZX001
-suite: BZX
+id: Q10
+suite: Q
 name: Primitive gender and data-absent-reason extension
 kind: measure-compatibility
 features:

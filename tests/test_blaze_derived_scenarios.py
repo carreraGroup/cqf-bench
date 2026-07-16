@@ -1,4 +1,4 @@
-"""Structural and provenance checks for the Blaze-derived BZX corpus."""
+"""Structural and provenance checks for the Blaze-derived fixture corpus (Q10-Q19)."""
 from __future__ import annotations
 
 import base64
@@ -22,7 +22,7 @@ class TestBlazeDerivedScenarios(unittest.TestCase):
         suite = _load_yaml(SUITE_DIR / "suite.yaml")
         ids = suite["scenario_ids"]
 
-        self.assertEqual(suite["suite_id"], "BZX")
+        self.assertEqual(suite["suite_id"], "Q")
         self.assertEqual(len(ids), 10)
         self.assertEqual(len(set(ids)), len(ids))
         self.assertEqual(
@@ -76,7 +76,7 @@ class TestBlazeDerivedScenarios(unittest.TestCase):
             with self.subTest(scenario=scenario_id):
                 scenario = _load_yaml(SUITE_DIR / scenario_id / "scenario.yaml")
                 self.assertEqual(scenario["id"], scenario_id)
-                self.assertEqual(scenario["suite"], "BZX")
+                self.assertEqual(scenario["suite"], "Q")
                 self.assertEqual(scenario["kind"], "measure-compatibility")
                 self.assertEqual(scenario["setup"]["isolation"], "fresh-engine-state")
                 self.assertEqual(

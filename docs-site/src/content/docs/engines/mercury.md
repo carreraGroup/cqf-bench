@@ -72,9 +72,10 @@ docker run -d --name mercury-cqf-bench -p 8080:8080 \
 
 ## Capability scenarios
 
-CQF Bench evaluates the Synthea-native query set (`Q01`–`Q09`) per patient via
+CQF Bench evaluates the pool-backed queries (`Q01`–`Q09`) per patient via
 `Library/$evaluate` against Mercury's resident data, checked against the tally,
-plus the `BZX###` Blaze-derived anchors and the `CONF###` conformance operations.
+plus the fixture-backed anchors (`Q10`–`Q19`, which need a fresh, empty engine) and
+the `CONF###` conformance operations.
 
 ## What the `mercury-cqf` adapter does
 

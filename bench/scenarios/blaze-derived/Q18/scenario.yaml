@@ -1,5 +1,5 @@
-id: BZX009
-suite: BZX
+id: Q18
+suite: Q
 name: Primitive code membership in a ValueSet
 kind: measure-compatibility
 features:

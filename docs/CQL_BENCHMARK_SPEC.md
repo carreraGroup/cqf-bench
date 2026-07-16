@@ -78,8 +78,15 @@ set of synthetic FHIR R4 patient bundles produced by Synthea with:
 
 The pool is distributed as **compact per-patient NDJSON**, one FHIR resource per line,
 grouped by patient, compressed (the reference implementation uses zstd; any adopter-readable
-codec is permitted). The pool is content-addressed by a SHA-256 over its canonical stored
-bytes (`pool_sha256`).
+codec is permitted). A conforming pool **MUST** hold its patient data in exactly **one** data
+file — it is never split — and is content-addressed by a SHA-256 over that single file's
+canonical stored bytes, as-is (`pool_sha256`). The reference implementation stores it at
+`data/pool.ndjson.zst`; a materialized expanded corpus (§3.2) is written as
+`data/patients.ndjson.zst`.
+
+The pool itself remains a **directory**: `manifest.json`, `answer-key.json`,
+`fingerprint.json`/`.md`, and `stats.parquet` sit unpacked alongside `data/`, so the manifest
+and answer key are readable without extracting anything. Only the data is a single file.
 
 Reference pools ship in size tiers so that `git clone && run` works offline while large
 tiers stay out of version control (see [SYNTHEA_CORPUS.md](SYNTHEA_CORPUS.md#distribution-tiers--nothing-large-in-git)).
@@ -123,15 +130,19 @@ Each pool **MUST** carry a `manifest.json` with at least these fields:
 
 | Field | Meaning |
 | --- | --- |
-| `layout` | pool layout/version identifier (e.g. `synthea-pool-v1`) |
+| `layout` | pool layout/version identifier (e.g. `synthea-pool-v2`) |
 | `format` | on-disk encoding (e.g. `ndjson-zst`) |
 | `scale` | patient count in the pool (`|pool|`) |
 | `total_resources` | total FHIR resources across the pool (variable per patient — stored, not derived) |
-| `pool_sha256` | content hash of the stored pool |
+| `data` | the pool's single data file and its counts: `{file, patients, resources, stored_bytes}` |
+| `pool_sha256` | SHA-256 of that one data file, hashed as stored |
 | `source.generator` | `synthea` |
 | `source.synthea_version` | pinned generator version |
 | `source.seed` | generation seed |
 | `source.region` | generation region |
+
+A conforming pool **MUST** describe exactly one data file in `data`, and `pool_sha256`
+**MUST** be the hash of that file itself rather than a hash computed over other hashes.
 
 Because Synthea produces a **variable** resource count per patient, `total_resources`
 **MUST** be stored, not computed from a constant per-patient figure.
@@ -142,18 +153,21 @@ Because Synthea produces a **variable** resource count per patient, `total_resou
 
 ### 4.1 Families
 
-The benchmark organizes queries into three families (full catalog:
+The benchmark organizes its checks into two families (full catalog:
 [TEST_CATALOG.md](TEST_CATALOG.md)):
 
-- **`Q##` — CQL capability.** Novel queries authored for this benchmark against real Synthea
-  codes at *measured* selectivity, in the TPC-style tradition. These are the headline
-  capability + performance queries. A conforming run **MUST** run the full reference `Q##`
-  set (§4.4).
-- **`BZX###` — Blaze-derived correctness anchors.** Queries ported from published
-  [Blaze](https://github.com/samply/blaze) evaluate-measure fixtures, each carrying its
-  upstream provenance and expected population count, so results are anchored to an
-  independent, already-published reference. Adopters **SHOULD** run the `BZX###` set for
-  cross-tool comparability.
+- **`Q##` — the CQL query set.** One namespace, two execution styles:
+  - **`Q01`–`Q09` (pool-backed).** Novel queries authored for this benchmark against real
+    Synthea codes at *measured* selectivity, in the TPC-style tradition. They run over the
+    shipped Synthea pool and are checked against the Python tally oracle (§5) plus a
+    ≥2-engine differential (§6.4). These are the headline capability + performance queries. A
+    conforming run **MUST** run the full reference pool-backed set (§4.4).
+  - **`Q10`–`Q19` (fixture-backed).** Each is a self-contained FHIR transaction bundle plus
+    its own CQL, evaluated against a **published expected population count** rather than the
+    tally, so results are anchored to an independent, already-published reference. Because
+    the fixtures deliberately reuse ids (`Patient/0`, `Measure/0`), each **MUST** be run
+    against fresh engine state — a dedicated, empty engine, not one loaded with a pool.
+    Adopters **SHOULD** run the fixture-backed set for cross-tool comparability.
 - **`CONF###` — REST endpoint conformance.** Probes of the CQL/measure REST surface
   (endpoints, status codes) rather than CQL evaluation. These test *conformance of the
   framework*, not CQL capability, and are scored by HTTP-status bucket. Adopters **MAY** run
@@ -161,12 +175,17 @@ The benchmark organizes queries into three families (full catalog:
 
 ### 4.2 The tally-ability constraint
 
-Every `Q##` query predicate **MUST** be *tally-able*: computable by a single streaming pass
-over one patient's resources using only membership tests, value thresholds, simple
-intra-patient reference joins (semi-join / anti-join), and per-patient aggregate counts.
-This constraint is what keeps the oracle (§5) auditable and the answer key composable.
-Predicates that require cross-patient state, external terminology expansion beyond the
-shipped value sets, or non-deterministic evaluation are **out of scope** for `Q##`.
+Every **pool-backed** (`Q01`–`Q09`) query predicate **MUST** be *tally-able*: computable by a
+single streaming pass over one patient's resources using only membership tests, value
+thresholds, simple intra-patient reference joins (semi-join / anti-join), and per-patient
+aggregate counts. This constraint is what keeps the oracle (§5) auditable and the answer key
+composable. Predicates that require cross-patient state, external terminology expansion
+beyond the shipped value sets, or non-deterministic evaluation are **out of scope** for the
+pool-backed set.
+
+The fixture-backed queries (`Q10`–`Q19`) are not tally-able and are not required to be: their
+expected answer is the published count that ships with the fixture, not a tally the benchmark
+computes.
 
 ### 4.3 CQL and terminology artifacts
 
@@ -180,14 +199,18 @@ standard FHIR resources so any engine can preload them:
 - for population workload (§6.2), one FHIR **`Measure`** per query whose initial-population
   criterion is the query's boolean form.
 
-The CQL `define` for a query and the Python tally predicate for the same query id **MUST** be
-semantically equivalent — that equivalence is exactly what the differential (§6.4) verifies.
+For a pool-backed query, the CQL `define` and the Python tally predicate for the same query id
+**MUST** be semantically equivalent — that equivalence is exactly what the differential (§6.4)
+verifies. A fixture-backed query instead ships its CQL and data together in one self-contained
+bundle, and is checked against the count published with the fixture.
 
 ### 4.4 Reference `Q##` set (Draft 0.1)
 
-The normative reference query set for this spec version is the following nine queries, spanning
-the measured selectivity spectrum and distinct CQL shapes. Selectivity figures are for the
-reference `tiny` pool and are illustrative, not normative.
+#### 4.4.1 Pool-backed reference set (`Q01`–`Q09`)
+
+The normative reference query set for this spec version is the following nine pool-backed
+queries, spanning the measured selectivity spectrum and distinct CQL shapes. Selectivity
+figures are for the reference `tiny` pool and are illustrative, not normative.
 
 | Id | Shape | Predicate | Type |
 | --- | --- | --- | --- |
@@ -201,9 +224,40 @@ reference `tiny` pool and are illustrative, not normative.
 | Q08 | compound predicate | exists body weight > 50 kg **and** `status = final` | boolean |
 | Q09 | aggregate threshold | patient has ≥ 30 Conditions | boolean |
 
-Q07–Q09 are **novel operators beyond the Blaze/BZX set** (anti-join, compound predicate,
+Q07–Q09 are **novel operators beyond the fixture-backed set** (anti-join, compound predicate,
 aggregate threshold), included so the capability surface exceeds prior art rather than merely
 reproducing it.
+
+#### 4.4.2 Fixture-backed anchors (`Q10`–`Q19`)
+
+The following ten fixture-backed queries anchor the benchmark to an independent oracle. Each
+ships as a self-contained FHIR transaction bundle plus its own CQL and a published expected
+population count, and declares the CQL features it exercises.
+
+| Id | Anchor | Declared features |
+| --- | --- | --- |
+| Q10 | Primitive gender and data-absent-reason extension | primitive-elements, extensions, null-semantics |
+| Q11 | Specimen context and BMI quantity | specimen-context, quantity, resource-retrieve |
+| Q12 | Procedure to Condition relationship join | with-clause, reference-join |
+| Q13 | Incompatible quantity handling | quantity, ucum, incompatible-units, null-semantics |
+| Q14 | Diagnosis and encounter temporal relationship | temporal, interval |
+| Q15 | Choice date extraction and between | choice-types, date, between, temporal |
+| Q16 | Sort with missing onset values | sort, missing-data, choice-types, stratifier |
+| Q17 | Observation components and typed quantities | observation-component, ofType, quantity, ucum |
+| Q18 | Primitive code membership in a ValueSet | valueset, membership, primitive-code |
+| Q19 | Encounter interval during measurement period | encounter, interval, during, measurement-period |
+
+These fixtures were originally leveraged from the [Blaze](https://github.com/samply/blaze)
+project's `$evaluate-measure` integration-test fixtures, and the benchmark owes the Blaze
+maintainers a real debt of thanks for publishing them openly. Each fixture keeps its upstream
+provenance — repository, revision, source file paths, and license — and the reference
+implementation keeps them under `bench/scenarios/blaze-derived/`. Because the expected counts
+come from an independent, separately maintained engine, agreement is **strong external
+evidence** rather than self-consistency.
+
+Because these fixtures reuse ids (`Patient/0`, `Measure/0`), a conforming run **MUST** evaluate
+each against fresh engine state — a dedicated, empty engine, never one already loaded with a
+pool.
 
 ---
 
@@ -225,7 +279,7 @@ version tag. Example shape (reference `tally-v1`):
 ```json
 {
   "version": "tally-v1",
-  "pool_sha256": "446284f1…",
+  "pool_sha256": "b1f2811d…",
   "pool_scale": 277,
   "queries": {
     "Q01": {
@@ -322,14 +376,14 @@ synthetic by construction.
 
 ## 8. Conformance levels
 
-- **Level 1 — Correctness.** Runs the reference `Q##` set (§4.4) in at least one workload,
+- **Level 1 — Correctness.** Runs the pool-backed reference set `Q01`–`Q09` (§4.4.1) in at least one workload,
   gates latency on correctness (§6.3), and discloses §7. Establishes that an engine computes
   the right answers.
 - **Level 2 — Comparison.** Level 1 with the differential requirement (§6.4) satisfied by
   ≥2 engines, and both workloads exercised where supported. Establishes credible cross-engine
   numbers.
-- **Level 3 — Anchored.** Level 2 plus the `BZX###` anchors reproduced against their
-  published population counts, tying results to independent prior art.
+- **Level 3 — Anchored.** Level 2 plus the fixture-backed anchors `Q10`–`Q19` (§4.4.2)
+  reproduced against their published population counts, tying results to independent prior art.
 
 An adopter **SHOULD** state which level a published result meets.
 
@@ -370,8 +424,8 @@ This spec aims to become a shared, vendor-neutral standard, not a single project
 | Deterministic tiling expander | `cqf_bench/expander.py` |
 | Answer-key tally (oracle) | `cqf_bench/answerkey.py` |
 | CQL / ValueSet / Measure artifacts | `cqf_bench/querycatalog.py` |
-| Per-patient + population execution | `cqf_bench/execsynthea.py`, `scripts/execute_synthea.py` |
-| BZX anchors / CONF conformance | `cqf_bench/execbzx.py`, `cqf_bench/execconf.py` |
+| Pool-backed execution (`Q01`–`Q09`) | `cqf_bench/execsynthea.py`, `scripts/execute_synthea.py` |
+| Fixture-backed anchors (`Q10`–`Q19`) / CONF conformance | `cqf_bench/execfixtures.py`, `cqf_bench/execconf.py` |
 | Distribution (registry + verified fetch) | `bench/pools/registry.yaml`, `cqf_bench/pools.py`, `scripts/fetch_pool.py` |
 | Single load interface | `scripts/load.py` |
 | Reporting | `cqf_bench/reporting.py`, `scripts/report.py` |
@@ -387,4 +441,4 @@ credibility argument behind the composable-corpus approach.
 
 | Version | Date | Notes |
 | --- | --- | --- |
-| Draft 0.1 | 2026-07-16 | Initial draft: corpus + composability rules, `Q##`/`BZX###`/`CONF###` families, reference `Q01–Q09` set, `tally-v1` answer-key format, run rules, conformance levels, governance framing. |
+| Draft 0.1 | 2026-07-16 | Initial draft: corpus + composability rules, `Q##`/`CONF###` families, pool-backed reference `Q01–Q09` set and fixture-backed `Q10–Q19` anchors, single-data-file pool layout (`synthea-pool-v2`), `tally-v1` answer-key format, run rules, conformance levels, governance framing. |

@@ -19,9 +19,10 @@ For a normal run there are three scripts in sequence: **`load.py` →
 streams it into the engine. Building a pool from Synthea is a
 [maintainer-only](#maintainer-scripts) step.
 
-Two more execute scripts run the other test families against an already-loaded
-engine: `execute_bzx.py` for the `BZX###` Blaze-derived correctness anchors and
-`execute_conf.py` for the `CONF###` REST conformance probes. All three write
+Two more execute scripts run the rest of the checks: `execute_fixtures.py` for the
+fixture-backed queries `Q10`–`Q19` (which bring their own data and need a fresh,
+empty engine — not a pool-loaded one) and `execute_conf.py` for the `CONF###` REST
+conformance probes, which run against an already-loaded engine. All three write
 results JSON that `report.py` renders. See the
 [Scenario Catalog](/cqf-bench/reference/scenario-catalog/) for what each family
 tests.
@@ -55,7 +56,7 @@ python scripts/load.py --pool bench/pools/tiny --scale 5000 \
 
 ## `execute_synthea.py`
 
-Run the Synthea-native query set (`Q01`–`Q09`) and check every answer against the
+Run the pool-backed query set (`Q01`–`Q09`) and check every answer against the
 frozen **tally** answer key. The default `--mode per-patient` evaluates each query
 per patient via `Library/$evaluate`; `--mode measure` runs the population form via
 `Measure/$evaluate-measure`. Engines run **sequentially** — one finishes before the
@@ -88,20 +89,24 @@ python scripts/execute_synthea.py \
 | `--timeout SECONDS` | `120` | Per-request timeout in seconds. |
 | `--out PATH` | `results` | Output directory for per-engine results JSON. |
 
-## `execute_bzx.py`
+## `execute_fixtures.py`
 
-Run the `BZX###` Blaze-derived correctness anchors — fixtures imported from
-upstream Blaze `$evaluate-measure` tests, each carrying provenance and a published
-expected population count that a conformant engine must reproduce cross-engine.
-Writes one results JSON per engine.
+Run the fixture-backed queries `Q10`–`Q19` — self-contained fixtures, each a FHIR
+transaction bundle plus its own CQL, carrying upstream provenance and a published
+expected population count that a conformant engine must reproduce. Writes one
+results JSON per engine (`results/<engine-name>-fixtures.json`).
+
+These fixtures reuse ids (`Patient/0`, `Measure/0`), so point this at a **fresh,
+empty engine** — one dedicated to fixtures, not an engine already loaded with a
+pool.
 
 ```bash
-python scripts/execute_bzx.py --engines bench/config/local.engines.yaml
+python scripts/execute_fixtures.py --engines bench/config/local.engines.yaml
 ```
 
 | Flag | Default | Description |
 | --- | --- | --- |
-| `--suite PATH` | `bench/scenarios/blaze-derived` | Directory of `BZX###` fixtures. |
+| `--suite PATH` | `bench/scenarios/blaze-derived` | Directory of `Q1x` fixtures. |
 | `--engines PATH` | `bench/config/local.engines.yaml` | Engines config file. |
 | `--engine NAME` | _(all enabled)_ | Run only the named engine(s). Repeatable. |
 | `--out PATH` | `results` | Output directory for per-engine results JSON. |
@@ -189,7 +194,9 @@ status.
 ### `build_pool.py`
 
 Convert a Synthea FHIR output directory into a compact, normalized reference pool
-(NDJSON + zstd) plus a `manifest.json`, and tally a frozen `answer-key.json`.
+plus a `manifest.json`, and tally a frozen `answer-key.json`. The patient data is
+written as a **single** file (`data/pool.ndjson.zst`) — pools are never split — and
+`pool_sha256` is the sha256 of that file.
 
 ```bash
 python scripts/build_pool.py --fhir-dir <synthea/output/fhir> --out bench/pools/tiny \
@@ -201,7 +208,6 @@ python scripts/build_pool.py --fhir-dir <synthea/output/fhir> --out bench/pools/
 | `--fhir-dir PATH` | **required** | Synthea FHIR output directory (one Bundle per patient). |
 | `--out PATH` | **required** | Output pool directory. |
 | `--format {ndjson-zst,ndjson-gz,ndjson}` | `ndjson-zst` | Pool storage format. |
-| `--shard-patients INT` | `100000` | Patients per shard. |
 | `--synthea-version STR` | `""` | Recorded in the manifest for provenance. |
 | `--seed INT` | _(unset)_ | Synthea seed (provenance). |
 | `--region STR` | `""` | Synthea region/state (provenance). |
@@ -240,13 +246,14 @@ python scripts/expand.py --pool bench/pools/tiny --patients 10000 --out corpus/
 | `--patients INT` | _(one of `--tiles`/`--patients`)_ | Target patient count (rounds up to whole tiles). |
 | `--seed INT` | `0` | Tiling seed (reproducible ids). |
 | `--format {ndjson-zst,ndjson-gz,ndjson}` | `ndjson-zst` | Output format. |
-| `--shard-size INT` | `50000` | Patients per shard. |
+
+The expanded corpus is written as a single data file, `data/patients.ndjson.zst`.
 
 ### `import_blaze_fixtures.py`
 
-Import upstream Blaze `$evaluate-measure` fixtures into `BZX###` scenarios,
-pinning their provenance and license. Used to grow the Blaze-derived correctness
-anchor set. Run `execute_bzx.py` afterward to verify cross-engine.
+Import upstream Blaze `$evaluate-measure` fixtures into the `Q10`–`Q19` scenarios,
+pinning their provenance and license. Used to grow the fixture-backed anchor set.
+Run `execute_fixtures.py` afterward to verify cross-engine.
 
 ## `bootstrap_python_env.sh`
 

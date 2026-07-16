@@ -25,11 +25,14 @@ independent version tag, and a conforming result cites all four.
   Four invariants (identity tile, id uniqueness, referential consistency, predicate
   invariance) guarantee the composability identity `answer(k·pool) == k·answer(pool)`, so an
   answer key computed once over the small pool holds at every scale.
-- **Query set** — three families:
-  [`Q##`](/cqf-bench/reference/scenario-catalog/) (novel CQL-capability queries against real
-  Synthea codes), `BZX###` (Blaze-derived correctness anchors), and `CONF###` (REST endpoint
-  conformance). `Q##` predicates are constrained to be *tally-able* so the oracle stays
-  auditable. The normative reference set is `Q01`–`Q09`.
+- **Query set** — two families:
+  [`Q##`](/cqf-bench/reference/scenario-catalog/) and `CONF###` (REST endpoint conformance).
+  The `Q##` namespace has two execution styles: `Q01`–`Q09` are **pool-backed** — novel
+  CQL-capability queries against real Synthea codes, checked against the tally oracle, with
+  predicates constrained to be *tally-able* so the oracle stays auditable — and `Q10`–`Q19`
+  are **fixture-backed** anchors, self-contained bundles checked against a published
+  population count on a fresh engine. The normative reference set is the pool-backed
+  `Q01`–`Q09`.
 - **Answer key** — a versioned artifact (`tally-v1`) giving each query's `population_count` and
   per-patient value over the pool, plus the pool hash it was computed against. Scaled
   expectations are *derived* (`k ×`), never recomputed.
@@ -44,12 +47,12 @@ independent version tag, and a conforming result cites all four.
 
 ## Conformance levels
 
-- **Level 1 — Correctness.** Runs the reference `Q##` set in at least one workload, gates
+- **Level 1 — Correctness.** Runs the pool-backed reference set `Q01`–`Q09` in at least one workload, gates
   latency on correctness, and discloses the required fields.
 - **Level 2 — Comparison.** Level 1 plus the ≥2-engine differential and both workloads where
   supported — credible cross-engine numbers.
-- **Level 3 — Anchored.** Level 2 plus the `BZX###` anchors reproduced against their published
-  population counts, tying results to independent prior art.
+- **Level 3 — Anchored.** Level 2 plus the fixture-backed anchors `Q10`–`Q19` reproduced
+  against their published population counts, tying results to independent prior art.
 
 ## Governance and neutrality
 

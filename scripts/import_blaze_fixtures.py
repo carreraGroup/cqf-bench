@@ -43,49 +43,49 @@ class Fixture:
 
 FIXTURES = (
     Fixture(
-        "BZX001",
+        "Q10",
         "q1",
         "Primitive gender and data-absent-reason extension",
         ("primitive-elements", "extensions", "null-semantics"),
         2,
     ),
     Fixture(
-        "BZX002",
+        "Q11",
         "q18-specimen-bmi",
         "Specimen context and BMI quantity",
         ("specimen-context", "quantity", "resource-retrieve"),
         1,
     ),
     Fixture(
-        "BZX003",
+        "Q12",
         "q28-relationship-procedure-condition",
         "Procedure to Condition relationship join",
         ("with-clause", "reference-join", "procedure", "condition"),
         1,
     ),
     Fixture(
-        "BZX004",
+        "Q13",
         "q33-incompatible-quantities",
         "Incompatible quantity handling",
         ("quantity", "ucum", "incompatible-units", "null-semantics"),
         1,
     ),
     Fixture(
-        "BZX005",
+        "Q14",
         "q38-di-surv",
         "Diagnosis and encounter temporal relationship",
         ("temporal", "condition", "encounter", "interval"),
         2,
     ),
     Fixture(
-        "BZX006",
+        "Q15",
         "q46-between-date",
         "Choice date extraction and between",
         ("choice-types", "date", "between", "temporal"),
         1,
     ),
     Fixture(
-        "BZX007",
+        "Q16",
         "q52-sort-with-missing-values",
         "Sort with missing onset values",
         ("sort", "missing-data", "choice-types", "stratifier"),
@@ -98,21 +98,21 @@ FIXTURES = (
         },
     ),
     Fixture(
-        "BZX008",
+        "Q17",
         "q63-blood-pressure",
         "Observation components and typed quantities",
         ("observation-component", "ofType", "quantity", "ucum"),
         1,
     ),
     Fixture(
-        "BZX009",
+        "Q18",
         "q64-in-value-set-gender",
         "Primitive code membership in a ValueSet",
         ("valueset", "membership", "primitive-code"),
         1,
     ),
     Fixture(
-        "BZX010",
+        "Q19",
         "q69-encounter-during-study-period",
         "Encounter interval during measurement period",
         ("encounter", "interval", "during", "measurement-period"),
@@ -210,7 +210,7 @@ def _scenario(fixture: Fixture, revision: str) -> dict[str, Any]:
         expected["first_stratifier"] = fixture.stratifier
     return {
         "id": fixture.scenario_id,
-        "suite": "BZX",
+        "suite": "Q",
         "name": fixture.title,
         "kind": "measure-compatibility",
         "features": list(fixture.features),
@@ -270,10 +270,11 @@ def import_fixtures(source: Path, output: Path) -> None:
         )
 
     suite = {
-        "suite_id": "BZX",
+        "suite_id": "Q",
         "description": (
-            "Curated cross-engine CQL measure compatibility fixtures derived from "
-            "Blaze's evaluate-measure integration tests. Correctness-only: latency "
+            "Fixture-backed queries Q10-Q19, contributed to the Q namespace. Derived, "
+            "with thanks, from the Blaze project's evaluate-measure integration tests. "
+            "Correctness-only: latency "
             "results are not comparable unless setup isolation is outside timing."
         ),
         "source": {"repository": UPSTREAM_REPOSITORY, "revision": revision},

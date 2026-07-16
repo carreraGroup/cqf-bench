@@ -41,10 +41,10 @@ results/report.md     # for GitHub / PRs
 ```
 
 `execute_synthea.py` prints a differential table (each query's engine population count vs the
-frozen tally answer key). Add `--mode measure` for whole-cohort `$evaluate-measure` (Blaze-
-comparable patients/s). To reproduce Blaze's own published counts cross-engine, run
-`python scripts/execute_bzx.py --engine <fresh-empty-engine>`. Open `results/report.html` — the
-scorecard shows per-engine correctness and latency.
+frozen tally answer key). Add `--mode measure` for whole-cohort `$evaluate-measure` (patients/s).
+To run the fixture-backed `Q10–Q19` against their published expected counts, run
+`python scripts/execute_fixtures.py --engine <fresh-empty-engine>`. Open `results/report.html` —
+the scorecard shows per-engine correctness and latency.
 
 If a step fails, the most common causes are: port `8081` in use, Docker not
 running, the image still pulling, or the engine not yet healthy — wait for
@@ -113,8 +113,9 @@ is checked per patient against the frozen tally answer key (correctness-gated la
 `--mode measure` for whole-cohort `$evaluate-measure` (patients/s throughput), or `--reset-cache`
 to clear an engine's compiled-CQL caches first. Writes `results/<engine-name>.json`.
 
-Reproduce Blaze's own published `$evaluate-measure` counts cross-engine (correctness anchors)
-with `python scripts/execute_bzx.py --engine <dedicated-empty-engine>`.
+Run the fixture-backed `Q10–Q19` against their published expected `$evaluate-measure` counts
+(correctness anchors) with `python scripts/execute_fixtures.py --engine <dedicated-empty-engine>`.
+They reuse resource ids, so they need a dedicated, empty engine — not one loaded with a pool.
 
 ### 3.3 Render the report
 

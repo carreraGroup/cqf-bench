@@ -69,8 +69,9 @@ flowchart TB
 
 ## 3. Check structure
 
-**What it shows:** the three check families and where each is authored — the Synthea
-query set in code, the Blaze-derived anchors and CONF probes as folders.
+**What it shows:** the two check families and where each is authored — the `Q##`
+query set (pool-backed in code, fixture-backed as folders) and the CONF probes as
+folders.
 
 ```mermaid
 flowchart TD
@@ -78,13 +79,15 @@ flowchart TD
   CONF --> CFILES[scenario folder<br/>scenario.yaml<br/>method • path • expected_http]
   CFILES --> HS[classify HTTP status<br/>REST framework, untimed]
 
-  BZSRC[upstream Blaze fixtures<br/>via import_blaze_fixtures.py] --> BZX[Blaze-derived<br/>BZX001–BZX010]
-  BZX --> BFILES[scenario folder<br/>bundle • library.cql<br/>provenance • expected count]
-  BFILES --> POP[$evaluate-measure<br/>vs published Blaze count]
+  subgraph QSET [Q## query set — one namespace, two execution styles]
+    AK[cqf_bench/answerkey.py<br/>tally oracle] --> QP[Pool-backed<br/>Q01–Q09]
+    QC[cqf_bench/querycatalog.py<br/>BenchSynthea CQL] --> QP
+    QP --> PP[per-patient Library/$evaluate<br/>vs tally + differential]
 
-  AK[cqf_bench/answerkey.py<br/>tally oracle] --> Q[Query set<br/>Q01–Q09]
-  QC[cqf_bench/querycatalog.py<br/>BenchSynthea CQL] --> Q
-  Q --> PP[per-patient Library/$evaluate<br/>vs tally + differential]
+    FSRC[imported fixtures<br/>via import_blaze_fixtures.py] --> QF[Fixture-backed<br/>Q10–Q19]
+    QF --> BFILES[scenario folder<br/>bundle • library.cql<br/>provenance • expected count]
+    BFILES --> POP[$evaluate-measure on a fresh engine<br/>vs published count]
+  end
 
   POOL[(Synthea pool<br/>+ answer-key.json)] --> AK
 ```

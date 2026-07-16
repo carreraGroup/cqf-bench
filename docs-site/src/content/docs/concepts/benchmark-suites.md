@@ -8,14 +8,15 @@ declares an outcome policy. Two suites ship:
 
 - **TPCQF** (`bench/scenarios/tpcqf/suite.yaml`) — the conformance probes; lists
   **only `CONF###` ids** and is run by `execute_conf.py`.
-- **BZX** (`bench/scenarios/blaze-derived/suite.yaml`) — the ten Blaze-derived
-  correctness anchors `BZX001`–`BZX010`; run by `execute_bzx.py`.
+- **Q** (`bench/scenarios/blaze-derived/suite.yaml`) — the ten fixture-backed
+  queries `Q10`–`Q19`; run by `execute_fixtures.py`.
 
-The Synthea query set (`Q01`–`Q09`) is not a suite: it is defined in code
-(`cqf_bench/querycatalog.py`) and run by `execute_synthea.py`. This page describes
-the TPCQF conformance suite in detail; the BZX suite follows the same folder shape,
-with each fixture carrying upstream provenance and a published expected population
-count (see [Test Cases](/cqf-bench/concepts/test-cases/#blaze-derived-anchors-bzx)).
+The pool-backed queries (`Q01`–`Q09`) are not a folder suite: they are defined in
+code (`cqf_bench/querycatalog.py`) and run by `execute_synthea.py`. This page
+describes the TPCQF conformance suite in detail; the `Q` fixture suite follows the
+same folder shape, with each fixture carrying upstream provenance and a published
+expected population count (see
+[Test Cases](/cqf-bench/concepts/test-cases/#fixture-backed-queries-q10q19)).
 
 ## Anatomy of a suite
 
@@ -62,7 +63,7 @@ bench/scenarios/tpcqf/
 
 Each conformance scenario is a single `scenario.yaml` — one request, classified by
 HTTP status. There is no CQL file, no expected-answer file, and no data fixtures.
-The Synthea query set lives in code (`cqf_bench/querycatalog.py`), not in this suite
+The pool-backed queries live in code (`cqf_bench/querycatalog.py`), not in this suite
 folder. See [Test Cases](/cqf-bench/concepts/test-cases/) for the per-check detail.
 
 ## Defaults
@@ -77,7 +78,7 @@ folder. See [Test Cases](/cqf-bench/concepts/test-cases/) for the per-check deta
 
 The `--timeout` flag on `execute_conf.py` overrides the suite's `timeout_seconds` at
 run time; a scenario's own fields override the suite for that scenario. Selectivity
-is not a suite default — it applies to the Synthea query set, where it is *measured*
+is not a suite default — it applies to the pool-backed queries, where it is *measured*
 per code and targeted by each query (see
 [Test Cases](/cqf-bench/concepts/test-cases/#selectivity)).
 
@@ -109,6 +110,6 @@ disk without being listed in `scenario_ids` (no silently ignored orphans).
 ## Authoring your own
 
 To add conformance coverage, create a `CONF###` folder with a `scenario.yaml`
-and list its id in `suite.yaml`. To add capability coverage, add a query to the
-Synthea set — a tally predicate in `cqf_bench/answerkey.py` plus its CQL twin in
+and list its id in `suite.yaml`. To add capability coverage, add a pool-backed query
+(`Q01`–`Q09`) — a tally predicate in `cqf_bench/answerkey.py` plus its CQL twin in
 `cqf_bench/querycatalog.py`. See [Contributing](/cqf-bench/contributing/).

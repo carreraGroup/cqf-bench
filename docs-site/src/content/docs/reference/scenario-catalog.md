@@ -1,19 +1,21 @@
 ---
 title: Scenario Catalog
-description: The Synthea-native query set, the Blaze-derived anchors, and the conformance probes — what each one is intended to test.
+description: The Q## query set — pool-backed and fixture-backed — and the conformance probes, and what each one is intended to test.
 ---
 
-CQF Bench runs three families of check, each with its own execute script:
+CQF Bench runs two families of check. The `Q##` query set is a single namespace with
+two execution styles, each with its own execute script; `CONF###` is separate.
 
-- **Synthea-native query set (`Q##`) — capability + performance.** Each query is a
+- **Pool-backed queries (`Q01`–`Q09`) — capability + performance.** Each query is a
   single CQL construct evaluated over the realistic
-  [Synthea corpus](/cqf-bench/concepts/synthea-corpus/), checked against an
+  [Synthea pool](/cqf-bench/concepts/synthea-corpus/), checked against an
   independent **tally** answer key and cross-checked across engines. Timed only on
   correct responses. Run by `execute_synthea.py`.
-- **Blaze-derived anchors (`BZX###`) — correctness against a published oracle.** Ten
-  fixtures imported from upstream Blaze `$evaluate-measure` tests, each carrying
-  Blaze provenance and a published expected population count that a conformant engine
-  must reproduce cross-engine. Run by `execute_bzx.py`.
+- **Fixture-backed queries (`Q10`–`Q19`) — correctness against a published oracle.**
+  Ten self-contained fixtures — each a FHIR transaction bundle plus its own CQL —
+  checked against a published expected population count. They bring their own data,
+  so they run against a fresh, empty engine rather than the pool. Run by
+  `execute_fixtures.py`.
 - **Conformance (`CONF###`) — CQF REST framework capabilities.** Does the engine
   implement a given CQF / Clinical Reasoning REST operation, over a given verb and
   addressing form (type-level vs. instance-level), and return a conformant status
@@ -26,9 +28,9 @@ spec). For the scoring rules, see [Test Cases](/cqf-bench/concepts/test-cases/),
 [Golden Validation](/cqf-bench/concepts/golden-validation/), and
 [Results](/cqf-bench/concepts/results/).
 
-## Synthea-native query set (`Q##`)
+## Pool-backed queries (`Q01`–`Q09`)
 
-The query set lives in
+The pool-backed query set lives in
 [`cqf_bench/answerkey.py`](https://github.com/carreraGroup/cqf-bench/blob/master/cqf_bench/answerkey.py)
 (the Python tally oracle) and its executable CQL twin in
 [`cqf_bench/querycatalog.py`](https://github.com/carreraGroup/cqf-bench/blob/master/cqf_bench/querycatalog.py)
@@ -60,7 +62,7 @@ span a continuous spectrum and reproduce comparison design points (the pain code
 distinct CQL shapes — simple coded existence, a numeric value threshold, a
 value-set count, reference semi- and anti-joins, a compound predicate, and an
 aggregate threshold — while keeping every predicate **tally-able** so the oracle
-stays trustworthy. **Q07–Q09 are novel operators** beyond the Blaze/`BZX###` set:
+stays trustworthy. **Q07–Q09 are novel operators** beyond the fixture-backed set:
 the anti-join, the compound predicate, and the aggregate-count threshold exercise
 CQL shapes the upstream fixtures do not.
 
@@ -121,40 +123,46 @@ define "Q05Pop": exists [Condition: "VS_Dental"]
 
 ---
 
-## Blaze-derived anchors (`BZX###`)
+## Fixture-backed queries (`Q10`–`Q19`)
 
-The `BZX###` family anchors CQF Bench to an independent, published oracle. Ten
-fixtures (`BZX001`–`BZX010`) live under `bench/scenarios/blaze-derived/`, each
-imported from the upstream [Blaze](https://github.com/samply/blaze)
-`$evaluate-measure` test suite with `scripts/import_blaze_fixtures.py`. A fixture
-carries the upstream CQL and data bundle, full **provenance** (repository, revision,
-source file paths, license), and the **expected population count** Blaze publishes
-for it.
+`Q10`–`Q19` anchor CQF Bench to an independent, published oracle. Each is a
+self-contained fixture — a FHIR transaction bundle plus its own CQL — living under
+`bench/scenarios/blaze-derived/`, carrying full **provenance** (repository,
+revision, source file paths, license) and a **published expected population count**.
+
+These fixtures were originally leveraged from the
+[Blaze](https://github.com/samply/blaze) project's `$evaluate-measure`
+integration-test fixtures, imported with `scripts/import_blaze_fixtures.py`. Our
+thanks go to the Blaze maintainers: publishing a careful, well-documented test suite
+openly is what makes this kind of external anchoring possible at all, and CQF Bench
+is better for it.
 
 Each anchor `POST`s `/Measure/{id}/$evaluate-measure` with `reportType=population`
 and checks that the engine's first population count equals the published number.
 Because the expected answer comes from a different, independently maintained engine,
-agreement is strong cross-engine evidence — not a self-consistency check. Run them
-with `execute_bzx.py`:
+agreement is **strong external evidence** — not a self-consistency check.
+
+The fixtures reuse ids (`Patient/0`, `Measure/0`), so each needs fresh engine state.
+Run them against a **dedicated, empty engine** — never one loaded with a pool:
 
 ```bash
-python scripts/execute_bzx.py --engines bench/config/local.engines.yaml
+python scripts/execute_fixtures.py --engines bench/config/local.engines.yaml
 ```
 
 Each fixture declares the CQL features it exercises. Across the ten:
 
 | ID | Anchor | Features |
 |---|---|---|
-| `BZX001` | Primitive gender and data-absent-reason extension | primitive-elements, extensions, null-semantics |
-| `BZX002` | Specimen context and BMI quantity | specimen-context, quantity, resource-retrieve |
-| `BZX003` | Procedure to Condition relationship join | with-clause, reference-join |
-| `BZX004` | Incompatible quantity handling | quantity, ucum, incompatible-units, null-semantics |
-| `BZX005` | Diagnosis and encounter temporal relationship | temporal, interval |
-| `BZX006` | Choice date extraction and between | choice-types, date, between, temporal |
-| `BZX007` | Sort with missing onset values | sort, missing-data, choice-types, stratifier |
-| `BZX008` | Observation components and typed quantities | observation-component, ofType, quantity, ucum |
-| `BZX009` | Primitive code membership in a ValueSet | valueset, membership, primitive-code |
-| `BZX010` | Encounter interval during measurement period | encounter, interval, during, measurement-period |
+| `Q10` | Primitive gender and data-absent-reason extension | primitive-elements, extensions, null-semantics |
+| `Q11` | Specimen context and BMI quantity | specimen-context, quantity, resource-retrieve |
+| `Q12` | Procedure to Condition relationship join | with-clause, reference-join |
+| `Q13` | Incompatible quantity handling | quantity, ucum, incompatible-units, null-semantics |
+| `Q14` | Diagnosis and encounter temporal relationship | temporal, interval |
+| `Q15` | Choice date extraction and between | choice-types, date, between, temporal |
+| `Q16` | Sort with missing onset values | sort, missing-data, choice-types, stratifier |
+| `Q17` | Observation components and typed quantities | observation-component, ofType, quantity, ucum |
+| `Q18` | Primitive code membership in a ValueSet | valueset, membership, primitive-code |
+| `Q19` | Encounter interval during measurement period | encounter, interval, during, measurement-period |
 
 New anchors are added by importing more upstream fixtures rather than by authoring
 answers by hand, keeping the oracle external.

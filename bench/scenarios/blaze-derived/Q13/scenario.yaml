@@ -1,5 +1,5 @@
-id: BZX004
-suite: BZX
+id: Q13
+suite: Q
 name: Incompatible quantity handling
 kind: measure-compatibility
 features:
