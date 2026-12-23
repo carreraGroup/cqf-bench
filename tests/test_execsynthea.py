@@ -68,6 +68,7 @@ def test_capability_probe_marks_unsupported(mini_pool, answer_key, catalog_dir, 
     records = _make_executor(mini_pool, answer_key, catalog_dir).run_all()
     for r in records:
         assert r["conformance"] == "unsupported"
+        assert r["status"] == "UNSUPPORTED"
         assert r["passed"] is True          # unsupported is informative, not a failure
         assert "requests" not in r          # short-circuited on the first probe
 
@@ -129,6 +130,40 @@ def test_wrong_engine_fails(mini_pool, answer_key, catalog_dir, monkeypatch):
     records = _make_executor(mini_pool, answer_key, catalog_dir).run_all()
     for r in records:
         assert r["passed"] is False
+        assert r["status"] == "FAIL"
         assert r["correct"] < r["requests"]
         # latency is correctness-gated → nothing credited when every answer is wrong
         assert r["latency_ms"]["p50"] is None
+
+
+def test_artifact_install_reuses_only_matching_server_content(
+    mini_pool, answer_key, catalog_dir, monkeypatch, tmp_path
+):
+    state = {}
+    calls = []
+
+    def fake_http(method, url, *, body=None, headers, timeout):
+        calls.append((method, url))
+        if method == "GET":
+            if url in state:
+                return 200, {}, json.dumps(state[url]).encode()
+            return 404, {}, b"{}"
+        if method == "PUT":
+            state[url] = json.loads(body)
+            return 200, {}, b"{}"
+        raise AssertionError((method, url))
+
+    monkeypatch.setattr(execsynthea, "_http", fake_http)
+    first = _make_executor(mini_pool, answer_key, catalog_dir)
+    first.artifact_state = tmp_path / "install.json"
+    evidence1 = first.preload()
+    assert evidence1["installed"] == 11
+    assert evidence1["reused"] == 0
+
+    calls.clear()
+    second = _make_executor(mini_pool, answer_key, catalog_dir)
+    second.artifact_state = tmp_path / "install.json"
+    evidence2 = second.preload()
+    assert evidence2["installed"] == 0
+    assert evidence2["reused"] == 11
+    assert not any(method == "PUT" for method, _url in calls)

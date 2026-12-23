@@ -205,6 +205,7 @@ def write_expanded_corpus(
     *,
     seed: int = 0,
     fmt: str = "ndjson-zst",
+    max_patients: int | None = None,
 ) -> dict:
     """Materialize a ``k_tiles``× expanded corpus into a single compact file + manifest.
 
@@ -213,7 +214,8 @@ def write_expanded_corpus(
     ``total_resources``), so the :mod:`cqf_bench.loading` adapters ingest it directly.
 
     Materializing is optional — ``load.py --pool … --scale N`` streams the same bytes
-    into the engine without writing them to disk at all.
+    into the engine without writing them to disk at all. ``max_patients`` permits an
+    exact truncated final tile for the dataset cache.
     """
     out = Path(out)
     data_dir = out / "data"
@@ -225,14 +227,26 @@ def write_expanded_corpus(
     raw_bytes = 0
     total_resources = 0
     n_patients = 0
+    by_type: dict[str, int] = {}
     name = f"patients.{ext}"
     path = data_dir / name
     writer = _open_writer(path, fmt)
     try:
         for block in iter_expanded_patients(pool_dir, pool_manifest, k_tiles, seed):
+            if max_patients is not None and n_patients >= max_patients:
+                break
             writer.write(block)
             raw_bytes += len(block)
             total_resources += block.count(b"\n")
+            for line in block.splitlines():
+                marker = b'"resourceType":"'
+                start = line.find(marker)
+                if start >= 0:
+                    start += len(marker)
+                    end = line.find(b'"', start)
+                    if end > start:
+                        rtype = line[start:end].decode("utf-8")
+                        by_type[rtype] = by_type.get(rtype, 0) + 1
             n_patients += 1
     finally:
         writer.close()
@@ -244,6 +258,7 @@ def write_expanded_corpus(
         "format": fmt,
         "scale": n_patients,
         "total_resources": total_resources,
+        "by_type": dict(sorted(by_type.items())),
         "k_tiles": k_tiles,
         "seed": seed,
         "raw_bytes": raw_bytes,

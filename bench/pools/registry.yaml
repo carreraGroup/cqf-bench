@@ -21,6 +21,18 @@ pools:
       ~300-patient Synthea pool shipped in-repo for offline clone+run, CI, and correctness.
       Tile it up locally for a perf smoke test (more repetition than the real standard pool).
 
+  tiny-v4:
+    location: git
+    path: bench/pools/tiny-v4
+    patients: 318
+    stored_mb: 19.2
+    pool_sha256: 1bdf09527ed41d5cf94dab8cb16f651eff00ad5d3403fd6e3a821f1137504d38
+    generator_revision: 0185c09ea9d10a822c6f5f3ef9bdcbcbe960c813
+    description: >-
+      Formal-provenance development pool generated from Synthea v4.0.0 at the
+      pinned upstream commit above. Retained alongside the legacy tiny pool so
+      prior results remain reproducible.
+
   standard:
     location: url
     published: false                    # set true once uploaded + hashes filled in

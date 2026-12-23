@@ -37,4 +37,5 @@ def test_runner_classifies_and_substitutes_pid(monkeypatch):
     records = execconf.ConfRunner(cfg, SUITE, patient_id="PX").run_all()
     assert records and all(r["passed"] for r in records)         # 200 → success → pass
     assert all(r["conformance"] == "success" for r in records)
+    assert all(r["status"] == "PASS" for r in records)
     assert "{patient_id}" not in seen["url"]                     # substitution happened

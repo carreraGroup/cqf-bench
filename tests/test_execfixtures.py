@@ -36,11 +36,12 @@ def test_runner_reproduces_expected_counts(monkeypatch):
         return (200, {}, b"{}")  # $clear-cache, DELETE data/{i}, load bundle
 
     monkeypatch.setattr(execfixtures, "_http", fake_http)
-    cfg = EngineConfig(name="fake", base_url="http://stub")
+    cfg = EngineConfig(name="fake", base_url="http://stub", isolation="dedicated-fixture")
     records = execfixtures.FixtureRunner(cfg, SUITE).run_all()
     assert len(records) == 10
     for r in records:
         assert r["passed"] is True, r
+        assert r["status"] == "PASS"
         assert r["engine_population"] == r["expected_population"]
 
 
@@ -53,6 +54,13 @@ def test_runner_flags_disagreement(monkeypatch):
         return (200, {}, b"{}")
 
     monkeypatch.setattr(execfixtures, "_http", fake_http)
-    cfg = EngineConfig(name="fake", base_url="http://stub")
+    cfg = EngineConfig(name="fake", base_url="http://stub", isolation="dedicated-fixture")
     records = execfixtures.FixtureRunner(cfg, SUITE).run_all()
     assert all(r["passed"] is False for r in records)  # 999 != any published count
+
+
+def test_fixture_runner_refuses_nonisolated_engine():
+    cfg = EngineConfig(name="fake", base_url="http://stub", isolation="performance-target")
+    records = execfixtures.FixtureRunner(cfg, SUITE).run_all()
+    assert len(records) == 10
+    assert all(r["status"] == "NOT_RUN" for r in records)

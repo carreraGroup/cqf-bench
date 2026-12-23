@@ -1,0 +1,1604 @@
+{
+  "pool_sha256": "1bdf09527ed41d5cf94dab8cb16f651eff00ad5d3403fd6e3a821f1137504d38",
+  "totals": {
+    "patients": 318,
+    "resources": 359882,
+    "resources_per_patient": {
+      "min": 126,
+      "median": 632.0,
+      "mean": 1131.7,
+      "p95": 3670,
+      "max": 16747
+    },
+    "resource_types": {
+      "Observation": 136604,
+      "Procedure": 46134,
+      "DiagnosticReport": 32618,
+      "Claim": 30157,
+      "ExplanationOfBenefit": 30157,
+      "Encounter": 16905,
+      "DocumentReference": 16905,
+      "MedicationRequest": 13252,
+      "Condition": 10818,
+      "SupplyDelivery": 7861,
+      "Immunization": 4676,
+      "Medication": 3809,
+      "MedicationAdministration": 3809,
+      "Device": 1735,
+      "ImagingStudy": 1345,
+      "CareTeam": 1066,
+      "CarePlan": 1066,
+      "AllergyIntolerance": 329,
+      "Patient": 318,
+      "Provenance": 318
+    }
+  },
+  "demographics": {
+    "gender": {
+      "female": 160,
+      "male": 158
+    },
+    "age_quantiles": {
+      "0": 1.0,
+      "0.5": 42.0,
+      "0.9": 75.0,
+      "0.95": 82.0,
+      "0.99": 101.0,
+      "1.0": 103.0
+    }
+  },
+  "temporal": {
+    "min_year": 1925,
+    "max_year": 2026
+  },
+  "coded_resources": {
+    "Condition": {
+      "distinct_codes": 232,
+      "skew_gini": 0.8201,
+      "top": [
+        {
+          "system": "snomed.info/sct",
+          "code": "314529007",
+          "display": "Medication review due (situation)",
+          "resources": 2067,
+          "patients": 318,
+          "patient_pct": 100.0
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "73595000",
+          "display": "Stress (finding)",
+          "resources": 821,
+          "patients": 242,
+          "patient_pct": 76.1
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "66383009",
+          "display": "Gingivitis (disorder)",
+          "resources": 794,
+          "patients": 255,
+          "patient_pct": 80.19
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "160903007",
+          "display": "Full-time employment (finding)",
+          "resources": 741,
+          "patients": 243,
+          "patient_pct": 76.42
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "160904001",
+          "display": "Part-time employment (finding)",
+          "resources": 467,
+          "patients": 197,
+          "patient_pct": 61.95
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "444814009",
+          "display": "Viral sinusitis (disorder)",
+          "resources": 334,
+          "patients": 211,
+          "patient_pct": 66.35
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "423315002",
+          "display": "Limited social contact (finding)",
+          "resources": 298,
+          "patients": 169,
+          "patient_pct": 53.14
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "422650009",
+          "display": "Social isolation (finding)",
+          "resources": 281,
+          "patients": 167,
+          "patient_pct": 52.52
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "741062008",
+          "display": "Not in labor force (finding)",
+          "resources": 253,
+          "patients": 139,
+          "patient_pct": 43.71
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "18718003",
+          "display": "Gingival disease (disorder)",
+          "resources": 228,
+          "patients": 142,
+          "patient_pct": 44.65
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "195662009",
+          "display": "Acute viral pharyngitis (disorder)",
+          "resources": 211,
+          "patients": 153,
+          "patient_pct": 48.11
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "706893006",
+          "display": "Victim of intimate partner abuse (finding)",
+          "resources": 182,
+          "patients": 121,
+          "patient_pct": 38.05
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "109570002",
+          "display": "Primary dental caries (disorder)",
+          "resources": 177,
+          "patients": 127,
+          "patient_pct": 39.94
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "10509002",
+          "display": "Acute bronchitis (disorder)",
+          "resources": 154,
+          "patients": 123,
+          "patient_pct": 38.68
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "162864005",
+          "display": "Body mass index 30+ - obesity (finding)",
+          "resources": 147,
+          "patients": 147,
+          "patient_pct": 46.23
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "424393004",
+          "display": "Reports of violence in the environment (finding)",
+          "resources": 142,
+          "patients": 97,
+          "patient_pct": 30.5
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "72892002",
+          "display": "Normal pregnancy (finding)",
+          "resources": 138,
+          "patients": 58,
+          "patient_pct": 18.24
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "224299000",
+          "display": "Received higher education (finding)",
+          "resources": 135,
+          "patients": 135,
+          "patient_pct": 42.45
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "271737000",
+          "display": "Anemia (disorder)",
+          "resources": 131,
+          "patients": 131,
+          "patient_pct": 41.19
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "714628002",
+          "display": "Prediabetes (finding)",
+          "resources": 119,
+          "patients": 119,
+          "patient_pct": 37.42
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "73438004",
+          "display": "Unemployed (finding)",
+          "resources": 112,
+          "patients": 93,
+          "patient_pct": 29.25
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "160968000",
+          "display": "Risk activity involvement (finding)",
+          "resources": 87,
+          "patients": 84,
+          "patient_pct": 26.42
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "82423001",
+          "display": "Chronic pain (finding)",
+          "resources": 84,
+          "patients": 84,
+          "patient_pct": 26.42
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "473461003",
+          "display": "Educated to high school level (finding)",
+          "resources": 81,
+          "patients": 81,
+          "patient_pct": 25.47
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "65363002",
+          "display": "Otitis media (disorder)",
+          "resources": 71,
+          "patients": 50,
+          "patient_pct": 15.72
+        }
+      ]
+    },
+    "Observation": {
+      "distinct_codes": 230,
+      "skew_gini": 0.7176,
+      "top": [
+        {
+          "system": "loinc.org",
+          "code": "72514-3",
+          "display": "Pain severity - 0-10 verbal numeric rating [Scor",
+          "resources": 5929,
+          "patients": 318,
+          "patient_pct": 100.0
+        },
+        {
+          "system": "loinc.org",
+          "code": "85354-9",
+          "display": "Blood pressure panel with all children optional",
+          "resources": 4740,
+          "patients": 318,
+          "patient_pct": 100.0
+        },
+        {
+          "system": "loinc.org",
+          "code": "29463-7",
+          "display": "Body Weight",
+          "resources": 4125,
+          "patients": 318,
+          "patient_pct": 100.0
+        },
+        {
+          "system": "loinc.org",
+          "code": "8867-4",
+          "display": "Heart rate",
+          "resources": 3967,
+          "patients": 318,
+          "patient_pct": 100.0
+        },
+        {
+          "system": "loinc.org",
+          "code": "9279-1",
+          "display": "Respiratory rate",
+          "resources": 3967,
+          "patients": 318,
+          "patient_pct": 100.0
+        },
+        {
+          "system": "loinc.org",
+          "code": "8302-2",
+          "display": "Body Height",
+          "resources": 3847,
+          "patients": 318,
+          "patient_pct": 100.0
+        },
+        {
+          "system": "loinc.org",
+          "code": "72166-2",
+          "display": "Tobacco smoking status",
+          "resources": 3847,
+          "patients": 318,
+          "patient_pct": 100.0
+        },
+        {
+          "system": "loinc.org",
+          "code": "39156-5",
+          "display": "Body mass index (BMI) [Ratio]",
+          "resources": 3460,
+          "patients": 307,
+          "patient_pct": 96.54
+        },
+        {
+          "system": "loinc.org",
+          "code": "93025-5",
+          "display": "Protocol for Responding to and Assessing Patient",
+          "resources": 2751,
+          "patients": 248,
+          "patient_pct": 77.99
+        },
+        {
+          "system": "loinc.org",
+          "code": "33914-3",
+          "display": "Glomerular filtration rate [Volume Rate/Area] in",
+          "resources": 2379,
+          "patients": 92,
+          "patient_pct": 28.93
+        },
+        {
+          "system": "loinc.org",
+          "code": "2339-0",
+          "display": "Glucose [Mass/volume] in Blood",
+          "resources": 2322,
+          "patients": 142,
+          "patient_pct": 44.65
+        },
+        {
+          "system": "loinc.org",
+          "code": "6299-2",
+          "display": "Urea nitrogen [Mass/volume] in Blood",
+          "resources": 2322,
+          "patients": 142,
+          "patient_pct": 44.65
+        },
+        {
+          "system": "loinc.org",
+          "code": "38483-4",
+          "display": "Creatinine [Mass/volume] in Blood",
+          "resources": 2322,
+          "patients": 142,
+          "patient_pct": 44.65
+        },
+        {
+          "system": "loinc.org",
+          "code": "49765-1",
+          "display": "Calcium [Mass/volume] in Blood",
+          "resources": 2322,
+          "patients": 142,
+          "patient_pct": 44.65
+        },
+        {
+          "system": "loinc.org",
+          "code": "2947-0",
+          "display": "Sodium [Moles/volume] in Blood",
+          "resources": 2322,
+          "patients": 142,
+          "patient_pct": 44.65
+        },
+        {
+          "system": "loinc.org",
+          "code": "6298-4",
+          "display": "Potassium [Moles/volume] in Blood",
+          "resources": 2322,
+          "patients": 142,
+          "patient_pct": 44.65
+        },
+        {
+          "system": "loinc.org",
+          "code": "2069-3",
+          "display": "Chloride [Moles/volume] in Blood",
+          "resources": 2322,
+          "patients": 142,
+          "patient_pct": 44.65
+        },
+        {
+          "system": "loinc.org",
+          "code": "20565-8",
+          "display": "Carbon dioxide, total [Moles/volume] in Blood",
+          "resources": 2322,
+          "patients": 142,
+          "patient_pct": 44.65
+        },
+        {
+          "system": "loinc.org",
+          "code": "4548-4",
+          "display": "Hemoglobin A1c/Hemoglobin.total in Blood",
+          "resources": 2177,
+          "patients": 136,
+          "patient_pct": 42.77
+        },
+        {
+          "system": "loinc.org",
+          "code": "55758-7",
+          "display": "Patient Health Questionnaire 2 item (PHQ-2) tota",
+          "resources": 2157,
+          "patients": 246,
+          "patient_pct": 77.36
+        },
+        {
+          "system": "loinc.org",
+          "code": "70274-6",
+          "display": "Generalized anxiety disorder 7 item (GAD-7) tota",
+          "resources": 1546,
+          "patients": 265,
+          "patient_pct": 83.33
+        },
+        {
+          "system": "loinc.org",
+          "code": "74006-8",
+          "display": "Weight difference [Mass difference] --pre dialys",
+          "resources": 1475,
+          "patients": 5,
+          "patient_pct": 1.57
+        },
+        {
+          "system": "loinc.org",
+          "code": "2514-8",
+          "display": "Ketones [Presence] in Urine by Test strip",
+          "resources": 1428,
+          "patients": 56,
+          "patient_pct": 17.61
+        },
+        {
+          "system": "loinc.org",
+          "code": "5811-5",
+          "display": "Specific gravity of Urine by Test strip",
+          "resources": 1428,
+          "patients": 56,
+          "patient_pct": 17.61
+        },
+        {
+          "system": "loinc.org",
+          "code": "5803-2",
+          "display": "pH of Urine by Test strip",
+          "resources": 1428,
+          "patients": 56,
+          "patient_pct": 17.61
+        }
+      ]
+    },
+    "Procedure": {
+      "distinct_codes": 294,
+      "skew_gini": 0.8391,
+      "top": [
+        {
+          "system": "snomed.info/sct",
+          "code": "171207006",
+          "display": "Depression screening (procedure)",
+          "resources": 4621,
+          "patients": 266,
+          "patient_pct": 83.65
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "710824005",
+          "display": "Assessment of health and social care needs (proc",
+          "resources": 2754,
+          "patients": 248,
+          "patient_pct": 77.99
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "430193006",
+          "display": "Medication reconciliation (procedure)",
+          "resources": 2020,
+          "patients": 317,
+          "patient_pct": 99.69
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "103697008",
+          "display": "Patient referral for dental care (procedure)",
+          "resources": 1685,
+          "patients": 299,
+          "patient_pct": 94.03
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "34043003",
+          "display": "Dental consultation and report (procedure)",
+          "resources": 1683,
+          "patients": 299,
+          "patient_pct": 94.03
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "243085009",
+          "display": "Oral health education (procedure)",
+          "resources": 1621,
+          "patients": 299,
+          "patient_pct": 94.03
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "225362009",
+          "display": "Dental care (regime/therapy)",
+          "resources": 1611,
+          "patients": 299,
+          "patient_pct": 94.03
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "1260009003",
+          "display": "Removal of supragingival plaque and calculus fro",
+          "resources": 1611,
+          "patients": 299,
+          "patient_pct": 94.03
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "1260010008",
+          "display": "Removal of subgingival plaque and calculus from ",
+          "resources": 1611,
+          "patients": 299,
+          "patient_pct": 94.03
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "274788003",
+          "display": "Examination of gingivae (procedure)",
+          "resources": 1611,
+          "patients": 299,
+          "patient_pct": 94.03
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "428211000124100",
+          "display": "Assessment of substance use (procedure)",
+          "resources": 1607,
+          "patients": 246,
+          "patient_pct": 77.36
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "710841007",
+          "display": "Assessment of anxiety (procedure)",
+          "resources": 1546,
+          "patients": 265,
+          "patient_pct": 83.33
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "265764009",
+          "display": "Renal dialysis (procedure)",
+          "resources": 1476,
+          "patients": 5,
+          "patient_pct": 1.57
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "385763009",
+          "display": "Hospice care (regime/therapy)",
+          "resources": 1097,
+          "patients": 42,
+          "patient_pct": 13.21
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "410401003",
+          "display": "Nursing care/supplementary surveillance (regime/",
+          "resources": 1074,
+          "patients": 51,
+          "patient_pct": 16.04
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "241046008",
+          "display": "Dental plain X-ray bitewing (procedure)",
+          "resources": 884,
+          "patients": 276,
+          "patient_pct": 86.79
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "866148006",
+          "display": "Screening for domestic abuse (procedure)",
+          "resources": 833,
+          "patients": 226,
+          "patient_pct": 71.07
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "68071007",
+          "display": "Dental fluoride treatment (procedure)",
+          "resources": 782,
+          "patients": 257,
+          "patient_pct": 80.82
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "274804006",
+          "display": "Evaluation of uterine fundal height (procedure)",
+          "resources": 740,
+          "patients": 46,
+          "patient_pct": 14.47
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "225158009",
+          "display": "Auscultation of the fetal heart (procedure)",
+          "resources": 740,
+          "patients": 46,
+          "patient_pct": 14.47
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "713106006",
+          "display": "Screening for drug abuse (procedure)",
+          "resources": 727,
+          "patients": 205,
+          "patient_pct": 64.47
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "763302001",
+          "display": "Assessment using Alcohol Use Disorders Identific",
+          "resources": 720,
+          "patients": 199,
+          "patient_pct": 62.58
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "762993000",
+          "display": "Assessment using Morse Fall Scale (procedure)",
+          "resources": 593,
+          "patients": 60,
+          "patient_pct": 18.87
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "52052004",
+          "display": "Rehabilitation therapy (regime/therapy)",
+          "resources": 572,
+          "patients": 21,
+          "patient_pct": 6.6
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "703423002",
+          "display": "Combined chemotherapy and radiation therapy (pro",
+          "resources": 466,
+          "patients": 10,
+          "patient_pct": 3.14
+        }
+      ]
+    },
+    "MedicationRequest": {
+      "distinct_codes": 136,
+      "skew_gini": 0.8141,
+      "top": [
+        {
+          "system": "www.nlm.nih.gov/research/umls/rxnorm",
+          "code": "314076",
+          "display": "lisinopril 10 MG Oral Tablet",
+          "resources": 1329,
+          "patients": 44,
+          "patient_pct": 13.84
+        },
+        {
+          "system": "www.nlm.nih.gov/research/umls/rxnorm",
+          "code": "308136",
+          "display": "amLODIPine 2.5 MG Oral Tablet",
+          "resources": 975,
+          "patients": 34,
+          "patient_pct": 10.69
+        },
+        {
+          "system": "www.nlm.nih.gov/research/umls/rxnorm",
+          "code": "106892",
+          "display": "insulin isophane, human 70 UNT/ML / insulin, reg",
+          "resources": 964,
+          "patients": 15,
+          "patient_pct": 4.72
+        },
+        {
+          "system": "www.nlm.nih.gov/research/umls/rxnorm",
+          "code": "310798",
+          "display": "Hydrochlorothiazide 25 MG Oral Tablet",
+          "resources": 714,
+          "patients": 31,
+          "patient_pct": 9.75
+        },
+        {
+          "system": "www.nlm.nih.gov/research/umls/rxnorm",
+          "code": "904419",
+          "display": "Alendronic acid 10 MG Oral Tablet",
+          "resources": 482,
+          "patients": 13,
+          "patient_pct": 4.09
+        },
+        {
+          "system": "www.nlm.nih.gov/research/umls/rxnorm",
+          "code": "206905",
+          "display": "Ibuprofen 400 MG Oral Tablet [Ibu]",
+          "resources": 433,
+          "patients": 23,
+          "patient_pct": 7.23
+        },
+        {
+          "system": "www.nlm.nih.gov/research/umls/rxnorm",
+          "code": "856987",
+          "display": "Acetaminophen 300 MG / Hydrocodone Bitartrate 5 ",
+          "resources": 381,
+          "patients": 28,
+          "patient_pct": 8.81
+        },
+        {
+          "system": "www.nlm.nih.gov/research/umls/rxnorm",
+          "code": "860975",
+          "display": "24 HR Metformin hydrochloride 500 MG Extended Re",
+          "resources": 357,
+          "patients": 12,
+          "patient_pct": 3.77
+        },
+        {
+          "system": "www.nlm.nih.gov/research/umls/rxnorm",
+          "code": "314231",
+          "display": "Simvastatin 10 MG Oral Tablet",
+          "resources": 251,
+          "patients": 31,
+          "patient_pct": 9.75
+        },
+        {
+          "system": "www.nlm.nih.gov/research/umls/rxnorm",
+          "code": "993770",
+          "display": "Acetaminophen 300 MG / Codeine Phosphate 15 MG O",
+          "resources": 241,
+          "patients": 7,
+          "patient_pct": 2.2
+        },
+        {
+          "system": "www.nlm.nih.gov/research/umls/rxnorm",
+          "code": "1664463",
+          "display": "24 HR tacrolimus 1 MG Extended Release Oral Tabl",
+          "resources": 239,
+          "patients": 8,
+          "patient_pct": 2.52
+        },
+        {
+          "system": "www.nlm.nih.gov/research/umls/rxnorm",
+          "code": "2563431",
+          "display": "aspirin 81 MG Oral Capsule [Vazalore]",
+          "resources": 180,
+          "patients": 2,
+          "patient_pct": 0.63
+        },
+        {
+          "system": "www.nlm.nih.gov/research/umls/rxnorm",
+          "code": "313782",
+          "display": "Acetaminophen 325 MG Oral Tablet",
+          "resources": 168,
+          "patients": 130,
+          "patient_pct": 40.88
+        },
+        {
+          "system": "www.nlm.nih.gov/research/umls/rxnorm",
+          "code": "630208",
+          "display": "albuterol 0.83 MG/ML Inhalation Solution",
+          "resources": 164,
+          "patients": 12,
+          "patient_pct": 3.77
+        },
+        {
+          "system": "www.nlm.nih.gov/research/umls/rxnorm",
+          "code": "209387",
+          "display": "Acetaminophen 325 MG Oral Tablet [Tylenol]",
+          "resources": 148,
+          "patients": 16,
+          "patient_pct": 5.03
+        },
+        {
+          "system": "www.nlm.nih.gov/research/umls/rxnorm",
+          "code": "1049625",
+          "display": "Acetaminophen 325 MG / Oxycodone Hydrochloride 1",
+          "resources": 144,
+          "patients": 12,
+          "patient_pct": 3.77
+        },
+        {
+          "system": "www.nlm.nih.gov/research/umls/rxnorm",
+          "code": "245314",
+          "display": "albuterol 5 MG/ML Inhalation Solution",
+          "resources": 130,
+          "patients": 9,
+          "patient_pct": 2.83
+        },
+        {
+          "system": "www.nlm.nih.gov/research/umls/rxnorm",
+          "code": "896209",
+          "display": "60 ACTUAT Fluticasone propionate 0.25 MG/ACTUAT ",
+          "resources": 130,
+          "patients": 9,
+          "patient_pct": 2.83
+        },
+        {
+          "system": "www.nlm.nih.gov/research/umls/rxnorm",
+          "code": "245134",
+          "display": "72 HR Fentanyl 0.025 MG/HR Transdermal System",
+          "resources": 127,
+          "patients": 10,
+          "patient_pct": 3.14
+        },
+        {
+          "system": "www.nlm.nih.gov/research/umls/rxnorm",
+          "code": "351109",
+          "display": "budesonide 0.25 MG/ML Inhalation Suspension",
+          "resources": 98,
+          "patients": 7,
+          "patient_pct": 2.2
+        },
+        {
+          "system": "www.nlm.nih.gov/research/umls/rxnorm",
+          "code": "835603",
+          "display": "tramadol hydrochloride 50 MG Oral Tablet",
+          "resources": 90,
+          "patients": 8,
+          "patient_pct": 2.52
+        },
+        {
+          "system": "www.nlm.nih.gov/research/umls/rxnorm",
+          "code": "849574",
+          "display": "Naproxen sodium 220 MG Oral Tablet",
+          "resources": 74,
+          "patients": 68,
+          "patient_pct": 21.38
+        },
+        {
+          "system": "www.nlm.nih.gov/research/umls/rxnorm",
+          "code": "1049504",
+          "display": "Abuse-Deterrent 12 HR Oxycodone Hydrochloride 10",
+          "resources": 67,
+          "patients": 5,
+          "patient_pct": 1.57
+        },
+        {
+          "system": "www.nlm.nih.gov/research/umls/rxnorm",
+          "code": "562251",
+          "display": "Amoxicillin 250 MG / Clavulanate 125 MG Oral Tab",
+          "resources": 65,
+          "patients": 58,
+          "patient_pct": 18.24
+        },
+        {
+          "system": "www.nlm.nih.gov/research/umls/rxnorm",
+          "code": "1860491",
+          "display": "12 HR Hydrocodone Bitartrate 10 MG Extended Rele",
+          "resources": 60,
+          "patients": 5,
+          "patient_pct": 1.57
+        }
+      ]
+    },
+    "Immunization": {
+      "distinct_codes": 21,
+      "skew_gini": 0.6178,
+      "top": [
+        {
+          "system": "hl7.org/fhir/sid/cvx",
+          "code": "140",
+          "display": "Influenza, split virus, trivalent, PF",
+          "resources": 2485,
+          "patients": 318,
+          "patient_pct": 100.0
+        },
+        {
+          "system": "hl7.org/fhir/sid/cvx",
+          "code": "113",
+          "display": "Td (adult), 5 Lf tetanus toxoid, preservative fr",
+          "resources": 233,
+          "patients": 223,
+          "patient_pct": 70.13
+        },
+        {
+          "system": "hl7.org/fhir/sid/cvx",
+          "code": "20",
+          "display": "DTaP",
+          "resources": 196,
+          "patients": 58,
+          "patient_pct": 18.24
+        },
+        {
+          "system": "hl7.org/fhir/sid/cvx",
+          "code": "133",
+          "display": "Pneumococcal conjugate PCV 13",
+          "resources": 177,
+          "patients": 64,
+          "patient_pct": 20.13
+        },
+        {
+          "system": "hl7.org/fhir/sid/cvx",
+          "code": "208",
+          "display": "COVID-19, mRNA, LNP-S, PF, 30 mcg/0.3 mL dose",
+          "resources": 176,
+          "patients": 88,
+          "patient_pct": 27.67
+        },
+        {
+          "system": "hl7.org/fhir/sid/cvx",
+          "code": "207",
+          "display": "COVID-19, mRNA, LNP-S, PF, 100 mcg/0.5mL dose or",
+          "resources": 174,
+          "patients": 87,
+          "patient_pct": 27.36
+        },
+        {
+          "system": "hl7.org/fhir/sid/cvx",
+          "code": "10",
+          "display": "IPV",
+          "resources": 164,
+          "patients": 61,
+          "patient_pct": 19.18
+        },
+        {
+          "system": "hl7.org/fhir/sid/cvx",
+          "code": "49",
+          "display": "Hib (PRP-OMP)",
+          "resources": 124,
+          "patients": 44,
+          "patient_pct": 13.84
+        },
+        {
+          "system": "hl7.org/fhir/sid/cvx",
+          "code": "08",
+          "display": "Hep B, adolescent or pediatric",
+          "resources": 117,
+          "patients": 42,
+          "patient_pct": 13.21
+        },
+        {
+          "system": "hl7.org/fhir/sid/cvx",
+          "code": "114",
+          "display": "meningococcal MCV4P",
+          "resources": 106,
+          "patients": 73,
+          "patient_pct": 22.96
+        },
+        {
+          "system": "hl7.org/fhir/sid/cvx",
+          "code": "62",
+          "display": "HPV, quadrivalent",
+          "resources": 101,
+          "patients": 40,
+          "patient_pct": 12.58
+        },
+        {
+          "system": "hl7.org/fhir/sid/cvx",
+          "code": "121",
+          "display": "zoster vaccine, live",
+          "resources": 96,
+          "patients": 54,
+          "patient_pct": 16.98
+        },
+        {
+          "system": "hl7.org/fhir/sid/cvx",
+          "code": "52",
+          "display": "Hep A, adult",
+          "resources": 80,
+          "patients": 49,
+          "patient_pct": 15.41
+        },
+        {
+          "system": "hl7.org/fhir/sid/cvx",
+          "code": "03",
+          "display": "MMR",
+          "resources": 80,
+          "patients": 59,
+          "patient_pct": 18.55
+        },
+        {
+          "system": "hl7.org/fhir/sid/cvx",
+          "code": "21",
+          "display": "varicella",
+          "resources": 78,
+          "patients": 58,
+          "patient_pct": 18.24
+        },
+        {
+          "system": "hl7.org/fhir/sid/cvx",
+          "code": "83",
+          "display": "Hep A, ped/adol, 2 dose",
+          "resources": 78,
+          "patients": 46,
+          "patient_pct": 14.47
+        },
+        {
+          "system": "hl7.org/fhir/sid/cvx",
+          "code": "119",
+          "display": "rotavirus, monovalent",
+          "resources": 75,
+          "patients": 39,
+          "patient_pct": 12.26
+        },
+        {
+          "system": "hl7.org/fhir/sid/cvx",
+          "code": "43",
+          "display": "Hep B, adult",
+          "resources": 67,
+          "patients": 39,
+          "patient_pct": 12.26
+        },
+        {
+          "system": "hl7.org/fhir/sid/cvx",
+          "code": "115",
+          "display": "Tdap",
+          "resources": 34,
+          "patients": 34,
+          "patient_pct": 10.69
+        },
+        {
+          "system": "hl7.org/fhir/sid/cvx",
+          "code": "33",
+          "display": "pneumococcal polysaccharide vaccine, 23 valent",
+          "resources": 23,
+          "patients": 23,
+          "patient_pct": 7.23
+        },
+        {
+          "system": "hl7.org/fhir/sid/cvx",
+          "code": "212",
+          "display": "COVID-19 vaccine, vector-nr, rS-Ad26, PF, 0.5 mL",
+          "resources": 12,
+          "patients": 12,
+          "patient_pct": 3.77
+        }
+      ]
+    },
+    "DiagnosticReport": {
+      "distinct_codes": 33,
+      "skew_gini": 0.8076,
+      "top": [
+        {
+          "system": "loinc.org",
+          "code": "34117-2",
+          "display": "History and physical note",
+          "resources": 16905,
+          "patients": 318,
+          "patient_pct": 100.0
+        },
+        {
+          "system": "loinc.org",
+          "code": "51847-2",
+          "display": "Evaluation + Plan note",
+          "resources": 16905,
+          "patients": 318,
+          "patient_pct": 100.0
+        },
+        {
+          "system": "loinc.org",
+          "code": "55757-9",
+          "display": "Patient Health Questionnaire 2 item (PHQ-2) [Rep",
+          "resources": 2157,
+          "patients": 246,
+          "patient_pct": 77.36
+        },
+        {
+          "system": "loinc.org",
+          "code": "51990-0",
+          "display": "Basic metabolic panel - Blood",
+          "resources": 1762,
+          "patients": 131,
+          "patient_pct": 41.19
+        },
+        {
+          "system": "loinc.org",
+          "code": "69737-5",
+          "display": "Generalized anxiety disorder 7 item (GAD-7)",
+          "resources": 1546,
+          "patients": 265,
+          "patient_pct": 83.33
+        },
+        {
+          "system": "loinc.org",
+          "code": "24357-6",
+          "display": "Urinalysis macro (dipstick) panel - Urine",
+          "resources": 1402,
+          "patients": 47,
+          "patient_pct": 14.78
+        },
+        {
+          "system": "loinc.org",
+          "code": "57698-3",
+          "display": "Lipid panel with direct LDL - Serum or Plasma",
+          "resources": 1382,
+          "patients": 201,
+          "patient_pct": 63.21
+        },
+        {
+          "system": "loinc.org",
+          "code": "58410-2",
+          "display": "CBC panel - Blood by Automated count",
+          "resources": 1102,
+          "patients": 318,
+          "patient_pct": 100.0
+        },
+        {
+          "system": "loinc.org",
+          "code": "24321-2",
+          "display": "Basic metabolic 2000 panel - Serum or Plasma",
+          "resources": 1088,
+          "patients": 21,
+          "patient_pct": 6.6
+        },
+        {
+          "system": "loinc.org",
+          "code": "24323-8",
+          "display": "Comprehensive metabolic 2000 panel - Serum or Pl",
+          "resources": 891,
+          "patients": 73,
+          "patient_pct": 22.96
+        },
+        {
+          "system": "loinc.org",
+          "code": "76499-3",
+          "display": "Humiliation, Afraid, Rape, and Kick questionnair",
+          "resources": 833,
+          "patients": 226,
+          "patient_pct": 71.07
+        },
+        {
+          "system": "loinc.org",
+          "code": "82666-9",
+          "display": "Drug Abuse Screening Test-10 [DAST-10]",
+          "resources": 727,
+          "patients": 205,
+          "patient_pct": 64.47
+        },
+        {
+          "system": "loinc.org",
+          "code": "72109-2",
+          "display": "Alcohol Use Disorder Identification Test - Consu",
+          "resources": 720,
+          "patients": 199,
+          "patient_pct": 62.58
+        },
+        {
+          "system": "loinc.org",
+          "code": "59453-1",
+          "display": "Morse Fall Scale panel",
+          "resources": 593,
+          "patients": 60,
+          "patient_pct": 18.87
+        },
+        {
+          "system": "loinc.org",
+          "code": "89577-1",
+          "display": "Troponin I.cardiac panel - Serum or Plasma by Hi",
+          "resources": 227,
+          "patients": 29,
+          "patient_pct": 9.12
+        },
+        {
+          "system": "loinc.org",
+          "code": "75689-0",
+          "display": "Iron panel - Serum or Plasma",
+          "resources": 216,
+          "patients": 18,
+          "patient_pct": 5.66
+        },
+        {
+          "system": "loinc.org",
+          "code": "89206-7",
+          "display": "Patient Health Questionnaire-9: Modified for Tee",
+          "resources": 172,
+          "patients": 51,
+          "patient_pct": 16.04
+        },
+        {
+          "system": "loinc.org",
+          "code": "50190-8",
+          "display": "Iron and Iron binding capacity panel - Serum or ",
+          "resources": 164,
+          "patients": 12,
+          "patient_pct": 3.77
+        },
+        {
+          "system": "loinc.org",
+          "code": "44249-1",
+          "display": "PHQ-9 quick depression assessment panel [Reporte",
+          "resources": 139,
+          "patients": 88,
+          "patient_pct": 27.67
+        },
+        {
+          "system": "loinc.org",
+          "code": "24336-0",
+          "display": "Gas panel - Arterial blood",
+          "resources": 137,
+          "patients": 15,
+          "patient_pct": 4.72
+        },
+        {
+          "system": "loinc.org",
+          "code": "34528-0",
+          "display": "PT panel - Platelet poor plasma by Coagulation a",
+          "resources": 117,
+          "patients": 17,
+          "patient_pct": 5.35
+        },
+        {
+          "system": "loinc.org",
+          "code": "57023-4",
+          "display": "Auto Differential panel - Blood",
+          "resources": 100,
+          "patients": 8,
+          "patient_pct": 2.52
+        },
+        {
+          "system": "loinc.org",
+          "code": "55405-5",
+          "display": "Heart failure tracking panel",
+          "resources": 68,
+          "patients": 23,
+          "patient_pct": 7.23
+        },
+        {
+          "system": "loinc.org",
+          "code": "69409-1",
+          "display": "U.S. standard certificate of death - 2003 revisi",
+          "resources": 40,
+          "patients": 40,
+          "patient_pct": 12.58
+        },
+        {
+          "system": "loinc.org",
+          "code": "94531-1",
+          "display": "SARS-CoV-2 (COVID-19) RNA panel - Respiratory sy",
+          "resources": 36,
+          "patients": 28,
+          "patient_pct": 8.81
+        }
+      ]
+    },
+    "AllergyIntolerance": {
+      "distinct_codes": 21,
+      "skew_gini": 0.469,
+      "top": [
+        {
+          "system": "snomed.info/sct",
+          "code": "609328004",
+          "display": "Allergic disposition (finding)",
+          "resources": 63,
+          "patients": 63,
+          "patient_pct": 19.81
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "264287008",
+          "display": "Animal dander (substance)",
+          "resources": 36,
+          "patients": 36,
+          "patient_pct": 11.32
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "84489001",
+          "display": "Mold (organism)",
+          "resources": 34,
+          "patients": 34,
+          "patient_pct": 10.69
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "256277009",
+          "display": "Grass pollen (substance)",
+          "resources": 29,
+          "patients": 29,
+          "patient_pct": 9.12
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "260147004",
+          "display": "House dust mite (organism)",
+          "resources": 28,
+          "patients": 28,
+          "patient_pct": 8.81
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "782576004",
+          "display": "Tree pollen (substance)",
+          "resources": 23,
+          "patients": 23,
+          "patient_pct": 7.23
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "412071004",
+          "display": "Wheat (substance)",
+          "resources": 14,
+          "patients": 14,
+          "patient_pct": 4.4
+        },
+        {
+          "system": "www.nlm.nih.gov/research/umls/rxnorm",
+          "code": "29046",
+          "display": "Lisinopril",
+          "resources": 12,
+          "patients": 12,
+          "patient_pct": 3.77
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "3718001",
+          "display": "Cow's milk (substance)",
+          "resources": 12,
+          "patients": 12,
+          "patient_pct": 3.77
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "111088007",
+          "display": "Latex (substance)",
+          "resources": 11,
+          "patients": 11,
+          "patient_pct": 3.46
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "288328004",
+          "display": "Bee venom (substance)",
+          "resources": 11,
+          "patients": 11,
+          "patient_pct": 3.46
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "735029006",
+          "display": "Shellfish (substance)",
+          "resources": 10,
+          "patients": 10,
+          "patient_pct": 3.14
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "735971005",
+          "display": "Fish (substance)",
+          "resources": 10,
+          "patients": 10,
+          "patient_pct": 3.14
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "102263004",
+          "display": "Eggs (edible) (substance)",
+          "resources": 8,
+          "patients": 8,
+          "patient_pct": 2.52
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "442571000124108",
+          "display": "Tree nut (substance)",
+          "resources": 8,
+          "patients": 8,
+          "patient_pct": 2.52
+        },
+        {
+          "system": "www.nlm.nih.gov/research/umls/rxnorm",
+          "code": "1191",
+          "display": "Aspirin",
+          "resources": 6,
+          "patients": 6,
+          "patient_pct": 1.89
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "256355007",
+          "display": "Glycine max (substance)",
+          "resources": 4,
+          "patients": 4,
+          "patient_pct": 1.26
+        },
+        {
+          "system": "snomed.info/sct",
+          "code": "762952008",
+          "display": "Peanut (substance)",
+          "resources": 4,
+          "patients": 4,
+          "patient_pct": 1.26
+        },
+        {
+          "system": "www.nlm.nih.gov/research/umls/rxnorm",
+          "code": "7984",
+          "display": "Penicillin V",
+          "resources": 4,
+          "patients": 4,
+          "patient_pct": 1.26
+        },
+        {
+          "system": "www.nlm.nih.gov/research/umls/rxnorm",
+          "code": "5640",
+          "display": "Ibuprofen",
+          "resources": 1,
+          "patients": 1,
+          "patient_pct": 0.31
+        },
+        {
+          "system": "www.nlm.nih.gov/research/umls/rxnorm",
+          "code": "10831",
+          "display": "Sulfamethoxazole / Trimethoprim",
+          "resources": 1,
+          "patients": 1,
+          "patient_pct": 0.31
+        }
+      ]
+    }
+  },
+  "observation_values": [
+    {
+      "code": "72514-3",
+      "display": "Pain severity - 0-10 verbal numeric rati",
+      "unit": "{score}",
+      "n": 5929,
+      "quantiles": {
+        "0": 0.0,
+        "0.5": 3.0,
+        "0.9": 6.0,
+        "0.95": 7.0,
+        "0.99": 9.0,
+        "1.0": 10.0
+      }
+    },
+    {
+      "code": "29463-7",
+      "display": "Body Weight",
+      "unit": "kg",
+      "n": 4125,
+      "quantiles": {
+        "0": 2.8,
+        "0.5": 77.2,
+        "0.9": 97.7,
+        "0.95": 106.4,
+        "0.99": 122.5,
+        "1.0": 160.2
+      }
+    },
+    {
+      "code": "8867-4",
+      "display": "Heart rate",
+      "unit": "/min",
+      "n": 3967,
+      "quantiles": {
+        "0": 50.01,
+        "0.5": 80.0,
+        "0.9": 97.0,
+        "0.95": 99.0,
+        "0.99": 138.05,
+        "1.0": 198.92
+      }
+    },
+    {
+      "code": "9279-1",
+      "display": "Respiratory rate",
+      "unit": "/min",
+      "n": 3967,
+      "quantiles": {
+        "0": 12.0,
+        "0.5": 14.0,
+        "0.9": 16.0,
+        "0.95": 16.0,
+        "0.99": 30.46,
+        "1.0": 38.945
+      }
+    },
+    {
+      "code": "8302-2",
+      "display": "Body Height",
+      "unit": "cm",
+      "n": 3847,
+      "quantiles": {
+        "0": 47.6,
+        "0.5": 165.7,
+        "0.9": 180.4,
+        "0.95": 185.2,
+        "0.99": 189.3,
+        "1.0": 193.3
+      }
+    },
+    {
+      "code": "39156-5",
+      "display": "Body mass index (BMI) [Ratio]",
+      "unit": "kg/m2",
+      "n": 3460,
+      "quantiles": {
+        "0": 12.75,
+        "0.5": 27.88,
+        "0.9": 30.47,
+        "0.95": 34.16,
+        "0.99": 40.09,
+        "1.0": 46.63
+      }
+    },
+    {
+      "code": "33914-3",
+      "display": "Glomerular filtration rate [Volume Rate/",
+      "unit": "mL/min",
+      "n": 2379,
+      "quantiles": {
+        "0": 3.48,
+        "0.5": 65.041,
+        "0.9": 126.21,
+        "0.95": 140.31,
+        "0.99": 152.78,
+        "1.0": 159.12
+      }
+    },
+    {
+      "code": "2339-0",
+      "display": "Glucose [Mass/volume] in Blood",
+      "unit": "mg/dL",
+      "n": 2322,
+      "quantiles": {
+        "0": 64.01,
+        "0.5": 83.6,
+        "0.9": 99.06,
+        "0.95": 107.95,
+        "0.99": 122.83,
+        "1.0": 197.58
+      }
+    },
+    {
+      "code": "6299-2",
+      "display": "Urea nitrogen [Mass/volume] in Blood",
+      "unit": "mg/dL",
+      "n": 2322,
+      "quantiles": {
+        "0": 7.0,
+        "0.5": 13.28,
+        "0.9": 18.79,
+        "0.95": 19.36,
+        "0.99": 19.86,
+        "1.0": 19.99
+      }
+    },
+    {
+      "code": "38483-4",
+      "display": "Creatinine [Mass/volume] in Blood",
+      "unit": "mg/dL",
+      "n": 2322,
+      "quantiles": {
+        "0": 0.48,
+        "0.5": 1.23,
+        "0.9": 3.42,
+        "0.95": 4.47,
+        "0.99": 10.83,
+        "1.0": 82.64
+      }
+    },
+    {
+      "code": "49765-1",
+      "display": "Calcium [Mass/volume] in Blood",
+      "unit": "mg/dL",
+      "n": 2322,
+      "quantiles": {
+        "0": 8.5,
+        "0.5": 9.36,
+        "0.9": 10.04,
+        "0.95": 10.13,
+        "0.99": 10.18,
+        "1.0": 10.2
+      }
+    },
+    {
+      "code": "2947-0",
+      "display": "Sodium [Moles/volume] in Blood",
+      "unit": "mmol/L",
+      "n": 2322,
+      "quantiles": {
+        "0": 136.0,
+        "0.5": 140.04,
+        "0.9": 143.16,
+        "0.95": 143.56,
+        "0.99": 143.93,
+        "1.0": 144.0
+      }
+    }
+  ]
+}

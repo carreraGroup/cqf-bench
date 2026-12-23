@@ -49,7 +49,8 @@ def main() -> int:
             records = runner.run_all(progress=lambda d, ph: board.advance(engine.name, d, ph))
             board.finish(engine.name)
         secs = time.perf_counter() - t0
-        out = {"engine": engine.name, "base_url": engine.base_url, "suite": "Q",
+        out = {"schema_version": "cqf-bench-result-v1",
+               "engine": engine.name, "base_url": engine.base_url, "suite": "Q",
                "seconds": secs, "scenarios": records}
         (args.out / f"{engine.name}-fixtures.json").write_text(json.dumps(out, indent=2) + "\n")
         all_results[engine.name] = records

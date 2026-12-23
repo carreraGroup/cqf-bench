@@ -31,6 +31,17 @@ engines:
   data_base_path: /fhir
   fhir_base_path: /fhir
   headers: {}
+  # isolation: dedicated-fixture   # required for Q10-Q19 fixture execution
+  # Enable prepared-target reuse only for an explicitly owned, verified target.
+  # version: "pin-the-engine-build"
+  # storage_identity: "local-volume-or-explicit-remote-target-id"
+  # target_config:
+  #   index_mode: default
+  # validation:
+  #   mode: fhir-counts+content
+  #   checks:
+  #     - path: Patient/example
+  #       sha256: "canonical-json-sha256"
 - name: mercury-local
   adapter: mercury-cqf
   base_url: http://localhost:8080
@@ -38,6 +49,7 @@ engines:
   data_base_path: /api
   fhir_base_path: /fhir
   headers: {}
+  # isolation: dedicated-fixture   # required for Q10-Q19 fixture execution
   disabled: true
   disabled_reason: Requires a local/private Mercury benchmark image (mercury-cqf-bench:latest);
     not publicly pullable.

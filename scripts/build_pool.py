@@ -32,12 +32,15 @@ def main() -> int:
     ap.add_argument("--format", dest="fmt", default="ndjson-zst",
                     choices=["ndjson", "ndjson-gz", "ndjson-zst"])
     ap.add_argument("--synthea-version", default="", help="recorded in the manifest for provenance")
+    ap.add_argument("--generator-revision", default="",
+                    help="immutable upstream generator commit (40-hex), for formal provenance")
     ap.add_argument("--seed", type=int, default=None, help="Synthea seed (provenance)")
     ap.add_argument("--region", default="", help="Synthea region/state (provenance)")
     ap.add_argument("--no-answer-key", action="store_true", help="skip answer-key tally")
     args = ap.parse_args()
 
     meta = {"generator": "synthea", "synthea_version": args.synthea_version,
+            "generator_revision": args.generator_revision,
             "seed": args.seed, "region": args.region}
 
     t0 = time.perf_counter()

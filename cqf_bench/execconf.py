@@ -21,6 +21,7 @@ from pathlib import Path
 import yaml
 
 from .loading import EngineConfig, _http
+from .status import conformance_status
 
 
 def load_conf_scenarios(suite_dir: Path) -> list[dict]:
@@ -43,11 +44,12 @@ def _sub_pid(value: str, patient_id: str) -> str:
 
 class ConfRunner:
     def __init__(self, cfg: EngineConfig, suite_dir: Path, *, patient_id: str = "p1",
-                 timeout: float = 30.0):
+                 timeout: float = 30.0, scenario_ids: set[str] | None = None):
         self.cfg = cfg
         self.patient_id = patient_id
         self.timeout = timeout
-        self.scenarios = load_conf_scenarios(suite_dir)
+        self.scenarios = [s for s in load_conf_scenarios(suite_dir)
+                          if scenario_ids is None or s.get("id") in scenario_ids]
 
     def run_one(self, conf: dict, progress=None) -> dict:
         base = self.cfg.base_url + self.cfg.cqf_base_path
@@ -66,7 +68,8 @@ class ConfRunner:
             progress(1, conf["id"])
         return {
             "id": conf["id"], "name": conf.get("name"), "http_status": status,
-            "conformance": bucket, "passed": bucket in ("success", "unsupported"),
+            "conformance": bucket, "status": conformance_status(bucket),
+            "passed": bucket in ("success", "unsupported"),
         }
 
     def run_all(self, progress=None) -> list[dict]:

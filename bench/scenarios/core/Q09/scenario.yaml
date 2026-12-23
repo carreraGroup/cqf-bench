@@ -1,0 +1,9 @@
+id: Q09
+suite: Q
+kind: core-performance
+name: Condition aggregate threshold
+version: 1
+catalog: {source: generated, query_id: Q09}
+execution: {modes: [patient, population], operation_patient: Library/$evaluate, operation_population: Measure/$evaluate-measure}
+required_capabilities: [fhir-r4, cql-evaluation, aggregation]
+expected: {source: answer-key.json, comparison: exact-per-patient-and-population}

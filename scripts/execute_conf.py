@@ -48,7 +48,8 @@ def main() -> int:
         buckets = {}
         for r in records:
             buckets[r["conformance"]] = buckets.get(r["conformance"], 0) + 1
-        out = {"engine": engine.name, "base_url": engine.base_url, "suite": "CONF",
+        out = {"schema_version": "cqf-bench-result-v1",
+               "engine": engine.name, "base_url": engine.base_url, "suite": "CONF",
                "seconds": secs, "scenarios": records}
         (args.out / f"{engine.name}-conf.json").write_text(json.dumps(out, indent=2) + "\n")
         passed = sum(1 for r in records if r["passed"])

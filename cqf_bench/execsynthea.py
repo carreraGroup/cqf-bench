@@ -16,11 +16,16 @@ Reuses `extract_value` / `_latency_stats` (result normalization + correctness-ga
 from __future__ import annotations
 
 import json
+import hashlib
 import time
 from pathlib import Path
 
 from . import expander
+from .artifacts import validate as validate_artifacts, write_install_state
 from .loading import EngineConfig, _http
+from .normalization import normalize_measure_report, normalize_parameters
+from .execution_adapters import make_execution_adapter
+from .status import ERROR, FAIL, PASS, UNSUPPORTED
 
 # statuses that mean "this engine doesn't offer per-patient Library/$evaluate"
 _UNSUPPORTED_STATUS = {404, 405, 501}
@@ -100,7 +105,9 @@ def _coerce(result_type: str, value: object) -> object:
 class SyntheaExecutor:
     def __init__(self, cfg: EngineConfig, pool_dir: Path, pool_manifest: dict,
                  catalog_dir: Path, answer_key: dict, *, scale: int, seed: int = 0,
-                 timeout: float = 60.0, max_patients: int | None = None):
+                 timeout: float = 60.0, max_patients: int | None = None,
+                 artifact_state: Path | None = None,
+                 scenario_ids: set[str] | None = None):
         self.cfg = cfg
         self.pool_dir = Path(pool_dir)
         self.pool_manifest = pool_manifest
@@ -108,10 +115,16 @@ class SyntheaExecutor:
         self.answer_key = answer_key
         self.seed = seed
         self.timeout = timeout
+        self.artifact_state = Path(artifact_state) if artifact_state else None
+        self.execution_adapter = make_execution_adapter(
+            cfg, timeout, http=lambda *args, **kwargs: _http(*args, **kwargs)
+        )
         self.k, self.max_patients = expander.resolve_tiles(pool_manifest["scale"], scale=scale)
         if max_patients is not None:
             self.max_patients = min(self.max_patients or max_patients, max_patients)
-        self.binding = json.loads((self.catalog_dir / "querycatalog.json").read_text())["queries"]
+        self.binding = [q for q in json.loads((self.catalog_dir / "querycatalog.json").read_text())["queries"]
+                        if scenario_ids is None or q.get("id") in scenario_ids]
+        self.artifact_manifest = validate_artifacts(self.catalog_dir)
 
     # -- patient enumeration (same tiled ids the loader created) --
     def _patients(self):
@@ -136,15 +149,71 @@ class SyntheaExecutor:
         except Exception:  # noqa: BLE001
             return False
 
-    def preload(self) -> None:
+    def preload(self) -> dict:
+        if self.cfg.adapter.startswith("native"):
+            return {
+                "artifact_set_id": self.artifact_manifest["artifact_set_id"],
+                "mode": "native-delegated", "installed": 0, "reused": 0,
+                "records": [],
+            }
         fhir = self.cfg.base_url + self.cfg.fhir_base_path
+        records = []
         for sub in ("valuesets", "libraries", "measures"):
             for path in sorted((self.catalog_dir / sub).glob("*.json")):
                 res = json.loads(path.read_text())
                 url = f"{fhir}/{res['resourceType']}/{res['id']}"
-                _http("PUT", url, body=path.read_bytes(),
-                      headers={"Content-Type": "application/fhir+json", **self.cfg.headers},
-                      timeout=self.timeout)
+                entry = next(
+                    item for item in self.artifact_manifest["files"]
+                    if item["path"] == path.relative_to(self.catalog_dir).as_posix()
+                )
+                action = "installed"
+                status = None
+                if self.artifact_state is not None:
+                    # The server is authoritative. Local state only tells us
+                    # where to write evidence; a GET content match is required
+                    # before skipping the PUT.
+                    status, _, body = _http(
+                        "GET", url, headers=self.cfg.headers, timeout=self.timeout,
+                    )
+                    actual = None
+                    if 200 <= status < 300:
+                        try:
+                            actual = hashlib.sha256(
+                                json.dumps(json.loads(body), sort_keys=True,
+                                           separators=(",", ":")).encode()
+                            ).hexdigest()
+                        except (TypeError, ValueError):
+                            actual = None
+                    if actual == entry.get("canonical_sha256"):
+                        action = "reused"
+                    else:
+                        status, _, _ = _http(
+                            "PUT", url, body=path.read_bytes(),
+                            headers={"Content-Type": "application/fhir+json", **self.cfg.headers},
+                            timeout=self.timeout,
+                        )
+                else:
+                    status, _, _ = _http(
+                        "PUT", url, body=path.read_bytes(),
+                        headers={"Content-Type": "application/fhir+json", **self.cfg.headers},
+                        timeout=self.timeout,
+                    )
+                if action == "installed" and not 200 <= (status or 0) < 300:
+                    raise RuntimeError(f"artifact install HTTP {status}: {url}")
+                records.append({"path": entry["path"], "resource": f"{res['resourceType']}/{res['id']}",
+                                "action": action, "status": status})
+        evidence = {
+            "artifact_set_id": self.artifact_manifest["artifact_set_id"],
+            "installed": sum(r["action"] == "installed" for r in records),
+            "reused": sum(r["action"] == "reused" for r in records),
+            "records": records,
+        }
+        if self.artifact_state is not None:
+            write_install_state(
+                self.artifact_state, engine=self.cfg.name, engine_version=self.cfg.version,
+                artifact_manifest=self.artifact_manifest, records=records,
+            )
+        return evidence
 
     def _expected_population(self, qid: str) -> int:
         """Ground-truth # qualifying patients over the loaded set (tally, composes K×)."""
@@ -153,20 +222,7 @@ class SyntheaExecutor:
         return sum(1 for _tiled, base in self._patients() if _qualifies(rtype, exp_map.get(base)))
 
     def _evaluate(self, library: str, expr: str, tiled_id: str):
-        cqf = self.cfg.base_url + self.cfg.cqf_base_path
-        import urllib.parse
-        qs = urllib.parse.urlencode({"subject": f"Patient/{tiled_id}", "expression": expr})
-        t0 = time.perf_counter()
-        status, _, resp = _http("GET", f"{cqf}/Library/{library}/$evaluate?{qs}",
-                                headers=self.cfg.headers, timeout=self.timeout)
-        dt = (time.perf_counter() - t0) * 1000.0
-        value = None
-        if 200 <= status < 300 and resp:
-            try:
-                value = extract_value(json.loads(resp), expr)
-            except Exception:  # noqa: BLE001
-                value = None
-        return status, value, dt
+        return self.execution_adapter.evaluate_patient(library, expr, tiled_id)
 
     # -- run one query over all patients --
     def run_query(self, q: dict, progress=None) -> dict:
@@ -184,12 +240,12 @@ class SyntheaExecutor:
             if _qualifies(rtype, exp):
                 expected_pop += 1  # accumulates to k · pool_pop over full tiles (composability)
 
-            status, value, dt = self._evaluate(lib, expr, tiled_id)
+            status, value, dt, _normalized = self._evaluate(lib, expr, tiled_id)
             if not probed:
                 probed = True
                 if status in _UNSUPPORTED_STATUS:
                     return {"id": qid, "conformance": "unsupported", "http_status": status,
-                            "passed": True, "description": q["description"]}
+                            "status": UNSUPPORTED, "passed": True, "description": q["description"]}
             requests += 1
             if 200 <= status < 300:
                 ok += 1
@@ -205,10 +261,12 @@ class SyntheaExecutor:
                 errors.append(f"{tiled_id[:8]}: HTTP {status}")
             if progress:
                 progress(1, qid)
+        passed = correct == requests and requests > 0
+        result_status = PASS if passed else (ERROR if ok < requests else FAIL)
         return {
             "id": qid, "description": q["description"], "result_type": rtype,
             "requests": requests, "ok": ok, "correct": correct, "timed": len(timed),
-            "passed": correct == requests and requests > 0,
+            "passed": passed, "status": result_status,
             "expected_population": expected_pop, "engine_population": engine_pop,
             "pool_population": pool_pop,  # k=1 base; expected_population = k · pool_population
             "latency_ms": _latency_stats(timed), "errors": errors,
@@ -218,49 +276,33 @@ class SyntheaExecutor:
     def run_measure(self, q: dict, progress=None) -> dict:
         qid, mid = q["id"], q["measure"]
         expected = self._expected_population(qid)
-        cqf = self.cfg.base_url + self.cfg.cqf_base_path
-        import urllib.parse
-        qs = urllib.parse.urlencode({"periodStart": "2000-01-01", "periodEnd": "2030-12-31",
-                                     "reportType": "population"})
-        # Params in the query string (Blaze style) AND as a Parameters body — Mercury
-        # requires a non-empty JSON body; CQF Ruler reads the query string.
-        body = json.dumps({"resourceType": "Parameters", "parameter": [
-            {"name": "periodStart", "valueDate": "2000-01-01"},
-            {"name": "periodEnd", "valueDate": "2030-12-31"},
-            {"name": "reportType", "valueString": "population"},
-        ]}).encode()
-        t0 = time.perf_counter()
-        status, _, resp = _http("POST", f"{cqf}/Measure/{mid}/$evaluate-measure?{qs}",
-                                body=body, headers={"Content-Type": "application/fhir+json",
-                                                    **self.cfg.headers}, timeout=self.timeout)
-        dt = (time.perf_counter() - t0) * 1000.0
+        status, got, dt, normalized = self.execution_adapter.evaluate_population(
+            mid, {"periodStart": "2000-01-01", "periodEnd": "2030-12-31",
+                  "reportType": "population"}
+        )
         if progress:
             progress(1, qid)
         if status in _UNSUPPORTED_STATUS:
             return {"id": qid, "mode": "measure", "conformance": "unsupported",
-                    "http_status": status, "passed": True, "description": q["description"]}
-        got, err = None, None
-        if 200 <= status < 300 and resp:
-            try:
-                got = extract_measure_population(json.loads(resp))
-            except Exception as e:  # noqa: BLE001
-                err = f"parse: {e}"
-        else:
-            err = f"HTTP {status}: {resp[:150]!r}"
+                    "http_status": status, "status": UNSUPPORTED, "passed": True,
+                    "description": q["description"]}
+        err = None if 200 <= status < 300 else f"HTTP {status}"
         n = self._n_patients()
         correct = got == expected
         return {
             "id": qid, "mode": "measure", "description": q["description"],
             "requests": 1, "ok": 1 if 200 <= status < 300 else 0,
             "correct": 1 if correct else 0, "passed": correct,
+            "status": PASS if correct else (ERROR if err else FAIL),
             "expected_population": expected, "engine_population": got, "patients": n,
             "patients_per_second": round(n / (dt / 1000.0)) if correct and dt > 0 else None,
             "latency_ms": _latency_stats([dt] if correct else []),
+            "normalized": normalized,
             "errors": [err] if err else [],
         }
 
     def run_all(self, progress=None, mode: str = "per-patient") -> list[dict]:
-        self.preload()
+        self.artifact_install_evidence = self.preload()
         if mode == "measure":
             return [self.run_measure(q, progress) for q in self.binding]
         return [self.run_query(q, progress) for q in self.binding]

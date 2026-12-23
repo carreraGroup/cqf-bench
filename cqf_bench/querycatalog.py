@@ -181,9 +181,12 @@ def write_query_catalog(out: Path) -> dict:
         (out / "measures" / f"{m['id']}.json").write_text(json.dumps(m, indent=2) + "\n")
     binding = {"library_version": LIB_VERSION, "queries": queries()}
     (out / "querycatalog.json").write_text(json.dumps(binding, indent=2) + "\n")
+    from .artifacts import write_manifest
+    artifact_manifest = write_manifest(out)
     return {
         "libraries": [f"libraries/{lib['id']}.json" for lib in libs],
         "valuesets": [f"valuesets/{vs['id']}.json" for vs in vsets],
         "measures": [f"measures/{m['id']}.json" for m in measures],
         "queries": binding["queries"],
+        "artifact_set_id": artifact_manifest["artifact_set_id"],
     }

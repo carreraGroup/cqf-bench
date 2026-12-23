@@ -12,6 +12,7 @@ corpus into each engine's ingestion shape:
 from __future__ import annotations
 
 import gzip
+import hashlib
 import io
 import json
 import time
@@ -75,6 +76,12 @@ class EngineConfig:
     cqf_base_path: str = "/fhir"
     headers: dict = field(default_factory=dict)
     load: dict = field(default_factory=dict)
+    version: str = "unknown"
+    storage_identity: str = ""
+    target_config: dict = field(default_factory=dict)
+    validation: dict = field(default_factory=dict)
+    isolation: str = "unknown"
+    capability_hints: list[str] = field(default_factory=list)
     disabled: bool = False
 
     @classmethod
@@ -86,7 +93,13 @@ class EngineConfig:
             data_base_path=d.get("data_base_path", d.get("fhir_base_path", "/fhir")),
             cqf_base_path=d.get("cqf_base_path", d.get("fhir_base_path", "/fhir")),
             headers=d.get("headers", {}) or {},
-            load=d.get("load", {}) or {}, disabled=bool(d.get("disabled", False)),
+            load=d.get("load", {}) or {}, version=str(d.get("version", "unknown")),
+            storage_identity=str(d.get("storage_identity", "")),
+            target_config=d.get("target_config", {}) or {},
+            validation=d.get("validation", {}) or {},
+            isolation=str(d.get("isolation", "unknown")),
+            capability_hints=list(d.get("capability_hints", []) or []),
+            disabled=bool(d.get("disabled", False)),
         )
 
     def load_mode(self) -> str:
@@ -142,6 +155,22 @@ class LoadAdapter:
 
     def load(self, corpus_dir: Path, manifest: dict, progress: ProgressCb) -> dict:
         raise NotImplementedError
+
+    def discover(self) -> dict:
+        """Discover the target surface without mutating it."""
+        url = self.cfg.base_url + self.cfg.fhir_base_path + "/metadata"
+        status, headers, body = _http("GET", url, headers=self.cfg.headers, timeout=self.timeout)
+        return {"status": status, "url": url, "headers": headers,
+                "body_bytes": len(body), "ok": 200 <= status < 300}
+
+    def prepare(self, corpus_dir: Path, manifest: dict, progress: ProgressCb) -> dict:
+        """Prepare patient data; setup timing stays outside query timing."""
+        return self.load(corpus_dir, manifest, progress)
+
+    def validate(self, corpus_dir: Path, manifest: dict) -> dict:
+        """Return explicit preparation evidence; base adapters cannot verify identity."""
+        return {"verified": False, "level": "unsupported",
+                "reason": "adapter has no target validation implementation"}
 
 
 class _Chunk:
@@ -231,6 +260,10 @@ class BulkNdjsonStreamAdapter(LoadAdapter):
             poll_done(*inflight.pop(0))
         return {"resources": sum(counts.values()), "by_type": counts, "requests": total_requests}
 
+    def validate(self, corpus_dir: Path, manifest: dict) -> dict:
+        """Use the engine's FHIR read surface for post-bulk identity checks."""
+        return BundleRestAdapter(self.cfg, self.timeout).validate(corpus_dir, manifest)
+
 
 class BundleRestAdapter(LoadAdapter):
     """Transaction Bundle POST with PUT-upsert entries (CQF Ruler / generic FHIR)."""
@@ -271,6 +304,69 @@ class BundleRestAdapter(LoadAdapter):
                 flush()
         flush()
         return {"resources": sent}
+
+    def validate(self, corpus_dir: Path, manifest: dict) -> dict:
+        """Validate resource counts and optional deterministic content checks.
+
+        Counts alone are deliberately insufficient. A verified result requires
+        at least one configured content check, such as a stable Patient resource
+        hash or a known resource identity/content pair.
+        """
+        validation = self.cfg.validation or {}
+        if validation.get("mode") != "fhir-counts+content":
+            return {"verified": False, "level": "counts-only-disabled",
+                    "reason": "configure validation.mode=fhir-counts+content"}
+        expected = manifest.get("by_type") or {}
+        if not expected:
+            return {"verified": False, "level": "no-expected-counts",
+                    "reason": "dataset manifest has no resource counts by type"}
+        count_evidence: dict[str, dict] = {}
+        counts_ok = True
+        base = self.cfg.base_url + self.cfg.fhir_base_path
+        for rtype, want in expected.items():
+            url = f"{base}/{rtype}?_summary=count"
+            status, _headers, body = _http("GET", url, headers=self.cfg.headers, timeout=self.timeout)
+            got = None
+            if 200 <= status < 300:
+                try:
+                    got = json.loads(body or b"{}").get("total")
+                except (TypeError, ValueError):
+                    got = None
+            count_evidence[rtype] = {"expected": want, "actual": got, "status": status}
+            counts_ok = counts_ok and got == want
+
+        checks = validation.get("checks", []) or []
+        content_evidence = []
+        content_ok = bool(checks)
+        for check in checks:
+            path = check.get("path")
+            expected_hash = check.get("sha256")
+            if not path or not expected_hash:
+                content_ok = False
+                content_evidence.append({"path": path, "ok": False, "reason": "path and sha256 required"})
+                continue
+            url = base + "/" + str(path).lstrip("/")
+            status, _headers, body = _http("GET", url, headers=self.cfg.headers, timeout=self.timeout)
+            actual_hash = None
+            if 200 <= status < 300:
+                try:
+                    actual_hash = hashlib.sha256(
+                        json.dumps(json.loads(body), sort_keys=True, separators=(",", ":")).encode()
+                    ).hexdigest()
+                except (TypeError, ValueError):
+                    actual_hash = None
+            ok = status == 200 and actual_hash == expected_hash
+            content_ok = content_ok and ok
+            content_evidence.append({"path": path, "status": status,
+                                     "expected_sha256": expected_hash,
+                                     "actual_sha256": actual_hash, "ok": ok})
+        return {
+            "verified": counts_ok and content_ok,
+            "level": "counts-and-content",
+            "counts": count_evidence,
+            "content": content_evidence,
+            "reason": None if counts_ok and content_ok else "count or content mismatch",
+        }
 
 
 def make_adapter(cfg: EngineConfig, timeout: float,

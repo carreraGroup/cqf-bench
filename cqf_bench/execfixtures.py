@@ -21,6 +21,8 @@ import yaml
 
 from .execsynthea import extract_measure_population
 from .loading import EngineConfig, _http
+from .normalization import normalize_measure_report
+from .status import ERROR, FAIL, NOT_RUN, PASS, UNSUPPORTED
 
 # Fixtures reuse Patient/0..4; delete a bit beyond that between fixtures to clear leftovers.
 RESET_PATIENT_IDS = 12
@@ -41,10 +43,12 @@ def load_fixture_suite(suite_dir: Path) -> list[dict]:
 
 
 class FixtureRunner:
-    def __init__(self, cfg: EngineConfig, suite_dir: Path, timeout: float = 120.0):
+    def __init__(self, cfg: EngineConfig, suite_dir: Path, timeout: float = 120.0,
+                 scenario_ids: set[str] | None = None):
         self.cfg = cfg
         self.timeout = timeout
-        self.scenarios = load_fixture_suite(suite_dir)
+        self.scenarios = [s for s in load_fixture_suite(suite_dir)
+                          if scenario_ids is None or s.get("id") in scenario_ids]
 
     def _hdrs(self) -> dict:
         return {"Content-Type": "application/fhir+json", **self.cfg.headers}
@@ -74,7 +78,7 @@ class FixtureRunner:
         if not 200 <= status < 300:
             if progress:
                 progress(1, fid)
-            return {"id": fid, "passed": False, "conformance": "fail", "http_status": status,
+            return {"id": fid, "passed": False, "status": ERROR, "conformance": "fail", "http_status": status,
                     "errors": [f"load bundle HTTP {status}: {resp[:150]!r}"]}
 
         req = sc.get("request", {})
@@ -91,24 +95,36 @@ class FixtureRunner:
         if progress:
             progress(1, fid)
         if status in _UNSUPPORTED_STATUS:
-            return {"id": fid, "conformance": "unsupported", "http_status": status, "passed": True,
+            return {"id": fid, "conformance": "unsupported", "status": UNSUPPORTED,
+                    "http_status": status, "passed": True,
                     "description": sc.get("name")}
 
         expected = (sc.get("expected") or {}).get("first_population_count")
-        got, err = None, None
+        got, err, normalized = None, None, None
         if 200 <= status < 300 and resp:
             try:
-                got = extract_measure_population(json.loads(resp))
+                document = json.loads(resp)
+                got = extract_measure_population(document)
+                normalized = normalize_measure_report(document)
             except Exception as e:  # noqa: BLE001
                 err = f"parse: {e}"
         else:
             err = f"HTTP {status}: {resp[:150]!r}"
+        passed = got == expected
         return {
             "id": fid, "description": sc.get("name"), "features": sc.get("features"),
-            "passed": got == expected, "expected_population": expected, "engine_population": got,
+            "passed": passed, "status": PASS if passed else (ERROR if err else FAIL),
+            "expected_population": expected, "engine_population": got,
             "provenance_revision": (sc.get("provenance") or {}).get("revision"),
+            "normalized": normalized,
             "errors": [err] if err else [],
         }
 
     def run_all(self, progress=None) -> list[dict]:
+        if self.cfg.isolation != "dedicated-fixture":
+            return [{
+                "id": sc["id"], "description": sc.get("name"), "status": NOT_RUN,
+                "passed": False,
+                "reason": "fixture suite requires engine isolation=dedicated-fixture",
+            } for sc in self.scenarios]
         return [self.run_fixture(sc, progress) for sc in self.scenarios]

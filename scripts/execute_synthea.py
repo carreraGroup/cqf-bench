@@ -41,6 +41,8 @@ def main() -> int:
                     help="per-patient Library/$evaluate (default) or population $evaluate-measure")
     ap.add_argument("--reset-cache", action="store_true",
                     help="reset each engine's compiled CQL caches before preload (if supported)")
+    ap.add_argument("--artifact-state", type=Path, default=None,
+                    help="directory for verified artifact install state (enables GET-before-PUT reuse)")
     ap.add_argument("--max-patients", type=int, default=None, help="cap patients (quick runs)")
     ap.add_argument("--timeout", type=float, default=120.0)
     args = ap.parse_args()
@@ -69,7 +71,9 @@ def main() -> int:
     for engine in engines:  # sequential: no cross-engine contention during timing
         ex = SyntheaExecutor(engine, pool_dir, pool_manifest, catalog_dir, answer_key,
                              scale=args.scale, seed=args.seed, timeout=args.timeout,
-                             max_patients=args.max_patients)
+                             max_patients=args.max_patients,
+                             artifact_state=(args.artifact_state / engine.name / "install.json"
+                                             if args.artifact_state else None))
         if args.reset_cache:
             print(f"  {engine.name}: cache reset {'ok' if ex.reset_cache() else 'unsupported'}")
         t0 = time.perf_counter()
@@ -78,9 +82,13 @@ def main() -> int:
                                  mode=args.mode)
             board.finish(engine.name)
         secs = time.perf_counter() - t0
-        out = {"engine": engine.name, "adapter": engine.adapter, "base_url": engine.base_url,
+        out = {"schema_version": "cqf-bench-result-v1",
+               "engine": engine.name, "adapter": engine.adapter, "base_url": engine.base_url,
                "pool_sha256": pool_manifest.get("pool_sha256"), "scale": n_pat,
-               "patients": n_pat, "mode": args.mode, "seconds": secs, "scenarios": records}
+               "patients": n_pat, "mode": args.mode, "seconds": secs,
+               "artifact_set_id": ex.artifact_manifest["artifact_set_id"],
+               "artifact_install": getattr(ex, "artifact_install_evidence", None),
+               "scenarios": records}
         suffix = "-measure" if args.mode == "measure" else ""
         (args.out / f"{engine.name}{suffix}.json").write_text(json.dumps(out, indent=2) + "\n")
         all_results[engine.name] = records

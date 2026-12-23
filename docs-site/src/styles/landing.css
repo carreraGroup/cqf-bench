@@ -13,16 +13,16 @@
 }
 
 /* Slightly more breathing room below the hero */
-:global(.hero) {
+.hero {
 	padding-block: clamp(2.5rem, 6vw, 4.5rem);
 }
 
-:global(.hero h1) {
+.hero h1 {
 	font-size: clamp(2.25rem, 5vw, 3.25rem);
 	letter-spacing: -0.02em;
 }
 
-:global(.hero .tagline) {
+.hero .tagline {
 	font-size: clamp(1.05rem, 2.2vw, 1.25rem);
 	max-width: 42rem;
 	line-height: 1.55;
