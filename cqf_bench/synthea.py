@@ -57,7 +57,7 @@ def _open_writer(path: Path, fmt: str):
 
 # ---- hashing ---------------------------------------------------------------
 def sha256_file(path: Path, _bufsize: int = 1 << 20) -> str:
-    """Stream a file through sha256 (Python port of scripts/aws sha256_file)."""
+    """Stream a file through sha256."""
     h = hashlib.sha256()
     with open(path, "rb") as fh:
         for chunk in iter(lambda: fh.read(_bufsize), b""):
