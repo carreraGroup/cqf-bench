@@ -12,7 +12,7 @@ corpus into each engine's ingestion shape:
 from __future__ import annotations
 
 import gzip
-import hashlib
+import http.client
 import io
 import json
 import time
@@ -23,6 +23,9 @@ from pathlib import Path
 from typing import Callable, Iterator
 
 import yaml
+
+from .artifacts import resource_sha256
+from .status import ERROR, TIMEOUT
 
 ProgressCb = Callable[[int, str], None]  # (resources_done_delta, phase)
 
@@ -134,6 +137,18 @@ def _http(method: str, url: str, *, body: bytes | None = None, headers: dict, ti
             return resp.status, dict(resp.headers), resp.read()
     except urllib.error.HTTPError as e:
         return e.code, dict(e.headers or {}), e.read()
+
+
+# What `_http` raises when no HTTP response arrives (URLError and TimeoutError are OSErrors).
+REQUEST_FAILURES = (OSError, http.client.HTTPException)
+
+
+def describe_failure(exc: Exception) -> tuple[str, str]:
+    """Classify a :data:`REQUEST_FAILURES` exception as ``(TIMEOUT | ERROR, message)``."""
+    reason = getattr(exc, "reason", None)  # URLError wraps connect timeouts
+    if isinstance(exc, TimeoutError) or isinstance(reason, TimeoutError):
+        return TIMEOUT, "request timed out"
+    return ERROR, f"request failed: {reason or exc or type(exc).__name__}"
 
 
 # ---- adapters ---------------------------------------------------------------
@@ -350,10 +365,8 @@ class BundleRestAdapter(LoadAdapter):
             actual_hash = None
             if 200 <= status < 300:
                 try:
-                    actual_hash = hashlib.sha256(
-                        json.dumps(json.loads(body), sort_keys=True, separators=(",", ":")).encode()
-                    ).hexdigest()
-                except (TypeError, ValueError):
+                    actual_hash = resource_sha256(json.loads(body))
+                except (AttributeError, TypeError, ValueError):
                     actual_hash = None
             ok = status == 200 and actual_hash == expected_hash
             content_ok = content_ok and ok

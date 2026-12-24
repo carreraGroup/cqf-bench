@@ -23,3 +23,12 @@ def test_modified_artifact_is_rejected(tmp_path):
     path.write_text(json.dumps(doc))
     with pytest.raises(artifacts.ArtifactError, match="hash mismatch"):
         artifacts.validate(tmp_path)
+
+
+def test_resource_hash_ignores_only_server_assigned_meta():
+    written = {"resourceType": "Patient", "id": "p1", "meta": {"profile": ["http://p"]}}
+    read_back = {**written, "meta": {**written["meta"], "versionId": "2",
+                                     "lastUpdated": "2026-01-01T00:00:00Z", "source": "#x"}}
+    assert artifacts.resource_sha256(read_back) == artifacts.resource_sha256(written)
+    assert artifacts.resource_sha256({**written, "meta": {}}) != artifacts.resource_sha256(written)
+    assert artifacts.resource_sha256({**written, "active": True}) != artifacts.resource_sha256(written)

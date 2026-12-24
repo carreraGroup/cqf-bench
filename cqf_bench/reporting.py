@@ -172,7 +172,7 @@ def render_html(summary: dict) -> str:
             elif s.get("conformance"):
                 b = s["conformance"]
                 tds.append(f'<td class="{conf_cls.get(b, "warn")}"><span class="mk">{html.escape(b)}</span>'
-                           f'<span class="lat">{s["http_status"]}</span></td>')
+                           f'<span class="lat">{s["http_status"] or "—"}</span></td>')
             else:
                 cls = "ok" if s["passed"] else "bad"
                 mark = "✓" if s["passed"] else "✗"

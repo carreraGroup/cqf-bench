@@ -27,7 +27,9 @@ revalidates the live target; a local manifest alone is never sufficient.
 
 Configure each owned engine with a pinned `version`, explicit
 `storage_identity`, and `validation.mode: fhir-counts+content` plus one or more
-canonical resource hashes. Then:
+canonical resource hashes. Compute each hash with `cqf_bench.artifacts.resource_sha256`,
+which ignores the `meta.versionId`, `meta.lastUpdated` and `meta.source` values a server
+assigns, so the hash of a pool resource matches the copy read back. Then:
 
 ```sh
 python scripts/load.py \

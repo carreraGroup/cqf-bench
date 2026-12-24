@@ -20,7 +20,7 @@ from pathlib import Path
 
 import yaml
 
-from .loading import EngineConfig, _http
+from .loading import REQUEST_FAILURES, EngineConfig, _http, describe_failure
 from .status import conformance_status
 
 
@@ -61,8 +61,16 @@ class ConfRunner:
         payload = conf.get("payload")
         body = json.dumps(payload).encode() if payload is not None else None
         headers = {"Content-Type": "application/fhir+json", **self.cfg.headers} if body else self.cfg.headers
-        status, _, _ = _http(conf.get("method", "GET").upper(), url, body=body,
-                             headers=headers, timeout=self.timeout)
+        try:
+            status, _, _ = _http(conf.get("method", "GET").upper(), url, body=body,
+                                 headers=headers, timeout=self.timeout)
+        except REQUEST_FAILURES as exc:
+            failure, message = describe_failure(exc)
+            if progress:
+                progress(1, conf["id"])
+            return {"id": conf["id"], "name": conf.get("name"), "http_status": None,
+                    "conformance": "fail", "status": failure, "passed": False,
+                    "errors": [message]}
         bucket = classify_conf(status, conf.get("expected_http") or {})
         if progress:
             progress(1, conf["id"])

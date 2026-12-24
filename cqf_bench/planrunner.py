@@ -56,7 +56,7 @@ def execute_plan(plan: dict[str, Any], engines: list[EngineConfig], *, timeout: 
                     missing = missing_capabilities(required, discovered)
                     if missing:
                         records.append({
-                            "id": scenario["id"], "status": UNSUPPORTED, "passed": True,
+                            "id": scenario["id"], "status": UNSUPPORTED, "passed": False,
                             "reason": "missing capabilities: " + ", ".join(missing),
                             "missing_capabilities": missing,
                         })

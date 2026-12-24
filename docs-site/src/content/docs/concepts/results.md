@@ -46,7 +46,8 @@ A query row is `PASS` only when:
 Otherwise the row is `FAIL`, annotated with the first few disagreements
 (`<id>: got X want Y`, or `<id>: HTTP nnn`). An engine that does not offer
 per-patient `Library/$evaluate` is reported as `UNSUPPORTED` — a capability finding,
-not a failure. **Timing is shown only for PASS rows**, so a fast-but-wrong response
+not a wrong answer, but it does not count toward the engine's correct total. A query with
+requests that got no response is `TIMEOUT` or `ERROR`. **Timing is shown only for PASS rows**, so a fast-but-wrong response
 never earns a latency number.
 
 ### Fixture-backed queries (`Q10`–`Q19`)

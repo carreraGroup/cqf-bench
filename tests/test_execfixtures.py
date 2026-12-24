@@ -64,3 +64,16 @@ def test_fixture_runner_refuses_nonisolated_engine():
     records = execfixtures.FixtureRunner(cfg, SUITE).run_all()
     assert len(records) == 10
     assert all(r["status"] == "NOT_RUN" for r in records)
+
+
+def test_fixture_without_a_response_does_not_end_the_run(monkeypatch):
+    def fake_http(method, url, *, body=None, headers, timeout):
+        if "$evaluate-measure" in url:
+            raise TimeoutError("timed out")
+        return (200, {}, b"{}")
+
+    monkeypatch.setattr(execfixtures, "_http", fake_http)
+    cfg = EngineConfig(name="fake", base_url="http://stub", isolation="dedicated-fixture")
+    records = execfixtures.FixtureRunner(cfg, SUITE).run_all()
+    assert len(records) == 10
+    assert all(r["status"] == "TIMEOUT" and r["passed"] is False for r in records)

@@ -20,7 +20,7 @@ from pathlib import Path
 import yaml
 
 from .execsynthea import extract_measure_population
-from .loading import EngineConfig, _http
+from .loading import REQUEST_FAILURES, EngineConfig, _http, describe_failure
 from .normalization import normalize_measure_report
 from .status import ERROR, FAIL, NOT_RUN, PASS, UNSUPPORTED
 
@@ -96,7 +96,7 @@ class FixtureRunner:
             progress(1, fid)
         if status in _UNSUPPORTED_STATUS:
             return {"id": fid, "conformance": "unsupported", "status": UNSUPPORTED,
-                    "http_status": status, "passed": True,
+                    "http_status": status, "passed": False,
                     "description": sc.get("name")}
 
         expected = (sc.get("expected") or {}).get("first_population_count")
@@ -127,4 +127,17 @@ class FixtureRunner:
                 "passed": False,
                 "reason": "fixture suite requires engine isolation=dedicated-fixture",
             } for sc in self.scenarios]
-        return [self.run_fixture(sc, progress) for sc in self.scenarios]
+        return [self._run_guarded(sc, progress) for sc in self.scenarios]
+
+    def _run_guarded(self, sc: dict, progress=None) -> dict:
+        """Record a fixture whose request got no response, then let the suite continue."""
+        try:
+            return self.run_fixture(sc, progress)
+        except REQUEST_FAILURES as exc:
+            failure, message = describe_failure(exc)
+            if progress:
+                progress(1, sc["id"])
+            return {"id": sc["id"], "description": sc.get("name"), "passed": False,
+                    "status": failure, "conformance": "fail", "http_status": None,
+                    "expected_population": (sc.get("expected") or {}).get("first_population_count"),
+                    "engine_population": None, "errors": [message]}
