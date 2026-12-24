@@ -77,6 +77,23 @@ Optional, per engine. Inferred from the adapter when omitted.
 | `mode` | string | `bulk-ndjson` (Mercury `/api/ingest-stream`) or `bundle-rest` (transaction bundles). Inferred from `adapter` if unset. |
 | `max_inflight_jobs` | int | For `bulk-ndjson`: bound on concurrent in-flight ingest jobs (default 6) so the server doesn't hold many parsed chunks at once. |
 
+### Engine snapshots (`snapshot`)
+
+Optional, for `load.py --snapshot`. Only for engines run locally in Docker whose state
+lives entirely in one named volume. **That volume is erased before a load or restore.**
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `container` | string | Container name. Required. |
+| `volume` | string | Named data volume the container mounts. Required. |
+| `ready_path` | string | Polled for a 2xx after a restart (default `<fhir_base_path>/metadata`). |
+| `ready_timeout_seconds` | number | Default 300. |
+| `stop_timeout_seconds` | int | Grace period for a clean shutdown (default 120). |
+| `helper_image` | string | Image used to copy volumes (default `busybox:1.37`). |
+
+Unless `validation` is set, the load is checked by resource counts and the content of the
+first three patients.
+
 ### Starting the documented engines
 
 The pipeline never starts engines. The tracked `compose.yaml` is the convenient
@@ -101,6 +118,8 @@ Or start engines any other way and just point `base_url` at them — e.g. direct
 
 ```bash
 docker run -d --name hapi-cqf-ruler -p 8081:8080 \
+  --user root -v cqf-bench-hapi-data:/data \
+  -e spring.datasource.url=jdbc:h2:file:/data/h2/cqf-ruler \
   -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest
 ```
 

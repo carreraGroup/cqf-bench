@@ -35,7 +35,7 @@ in — no Synthea run, no intermediate files. (The `--corpus <dir>` form loads a
 already-materialized corpus directory produced by `expand.py`.) `--pool` and
 `--corpus` are mutually exclusive. `--pool` also accepts a registry tier name
 (`tiny` / `standard` / `blaze`) instead of a directory. Engines are addressed by
-their `base_url` (local or remote); there is no Docker logic in this script. All
+their `base_url` (local or remote); only `--snapshot` uses Docker. All
 **enabled** engines load concurrently by default.
 
 ```bash
@@ -53,6 +53,32 @@ python scripts/load.py --pool bench/pools/tiny --scale 5000 \
 | `--engine NAME` | _(all enabled)_ | Load only the named engine(s). Repeatable. |
 | `--sequential` | _(off)_ | Load engines one at a time instead of concurrently. |
 | `--timeout SECONDS` | `300` | Per-request timeout in seconds. |
+| `--dataset-cache PATH` | _(off; `~/.cache/cqf-bench/datasets` with `--snapshot`)_ | Materialize the dataset once and reuse it. |
+| `--snapshot` | _(off)_ | Load once, then restore a copy on later runs. See below. |
+
+### Load once with `--snapshot`
+
+```bash
+python scripts/load.py --pool bench/pools/tiny --scale 277 \
+  --engine hapi-cqf-ruler-local --snapshot
+```
+
+The first run **erases the engine's data volume**, loads, validates, and saves a copy of
+the volume. Later runs restore that copy instead of loading. Both end with the engine
+freshly restarted, holding exactly that dataset, so run it before each benchmark run.
+
+It works for any engine run locally in Docker that keeps all its state in one named
+volume. Add a [`snapshot` block](/cqf-bench/reference/configuration/#engine-snapshots-snapshot)
+to its config. A different dataset, seed, engine image or container environment
+gets its own snapshot. Snapshots are full copies and are never deleted automatically.
+
+## `snapshot.py`
+
+| Command | Description |
+| --- | --- |
+| `snapshot.py list` | List saved snapshots. |
+| `snapshot.py reset --engine NAME` | Unload: erase the engine's data volume and restart it empty. |
+| `snapshot.py delete NAME…` | Delete saved snapshots. |
 
 ## `execute_synthea.py`
 

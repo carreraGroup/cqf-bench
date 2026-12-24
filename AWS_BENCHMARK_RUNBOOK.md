@@ -215,12 +215,16 @@ Edit `bench/config/local.engines.yaml`:
 docker pull alphora/cqf-ruler:latest
 
 docker rm -f hapi-cqf-ruler 2>/dev/null || true
+docker volume rm cqf-bench-hapi-data 2>/dev/null || true   # start empty
 docker run -d \
   --name hapi-cqf-ruler \
   -p 8081:8080 \
   --cpus 4 \
   --memory 8g \
   --cpuset-cpus 0-3 \
+  --user root \
+  -v cqf-bench-hapi-data:/data \
+  -e spring.datasource.url=jdbc:h2:file:/data/h2/cqf-ruler \
   -e hapi.fhir.cql_enabled=true \
   alphora/cqf-ruler:latest
 ```

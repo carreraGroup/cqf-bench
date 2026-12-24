@@ -31,6 +31,11 @@ engines:
   data_base_path: /fhir
   fhir_base_path: /fhir
   headers: {}
+  # Lets `load.py --snapshot` save and restore this engine's data volume. Both names
+  # match compose.yaml. The volume is ERASED before a load or restore.
+  snapshot:
+    container: hapi-cqf-ruler
+    volume: cqf-bench-hapi-data
   # isolation: dedicated-fixture   # required for Q10-Q19 fixture execution
   # Enable prepared-target reuse only for an explicitly owned, verified target.
   # version: "pin-the-engine-build"

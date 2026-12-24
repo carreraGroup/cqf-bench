@@ -372,10 +372,15 @@ start_engine() {
       "${MERCURY_IMAGE}"
     wait_for_http "http://127.0.0.1:8080/cqf/metadata" "Mercury"
   else
+    # On disk like Mercury: the image's default database is in memory.
+    mkdir -p "${data_dir}"
     docker run -d \
       --name hapi-cqf-ruler \
       -p 8081:8080 \
       "${docker_args[@]}" \
+      --user root \
+      -v "${data_dir}:/data" \
+      -e spring.datasource.url=jdbc:h2:file:/data/h2/cqf-ruler \
       -e hapi.fhir.cql_enabled=true \
       "${RULER_IMAGE}"
     wait_for_http "http://127.0.0.1:8081/fhir/metadata" "CQF Ruler" 180 2

@@ -61,6 +61,8 @@ Alternatively, with `docker run`:
 
 ```bash
 docker run -d --name hapi-cqf-ruler -p 8081:8080 \
+  --user root -v cqf-bench-hapi-data:/data \
+  -e spring.datasource.url=jdbc:h2:file:/data/h2/cqf-ruler \
   -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest
 ```
 
@@ -130,6 +132,12 @@ The HAPI image needs CQL enabled, which `compose.yaml` sets via
 additional variables. Pin the image tag (instead of `:latest`) when publishing
 reproducible results, and record the digest in your results bundle
 ([Publish Results](/cqf-bench/guides/publish-results/)).
+
+The image's default database is in memory, so it loses its data whenever the container
+stops. `compose.yaml` stores it in the `cqf-bench-hapi-data` volume instead. Loaded data
+now outlives `docker compose down`: use `docker compose down -v`, or
+`python scripts/snapshot.py reset --engine hapi-cqf-ruler-local`, to start empty. Do not
+compare query times between the in-memory and on-disk setups.
 
 For fair local comparisons, keep HAPI and Mercury on the same CPU and memory
 limits. The `compose.yaml` fairness caps (cpu/memory limits) are set per service

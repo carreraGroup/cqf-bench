@@ -100,6 +100,8 @@ Alternatively, with `docker run`:
 
 ```bash
 docker run -d --name hapi-cqf-ruler -p 8081:8080 \
+  --user root -v cqf-bench-hapi-data:/data \
+  -e spring.datasource.url=jdbc:h2:file:/data/h2/cqf-ruler \
   -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest
 ```
 

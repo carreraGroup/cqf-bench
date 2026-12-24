@@ -50,6 +50,8 @@ cp bench/config/engines.example.yaml bench/config/local.engines.yaml
 # compose.yaml, then point the engine config at it
 docker compose up -d hapi-cqf-ruler
 # (alternatively: docker run -d --name hapi-cqf-ruler -p 8081:8080 \
+#   --user root -v cqf-bench-hapi-data:/data \
+#   -e spring.datasource.url=jdbc:h2:file:/data/h2/cqf-ruler \
 #   -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest)
 
 # Tile the shipped Synthea pool into one engine, run the query set, report

@@ -7,7 +7,8 @@
 #
 #   docker compose up -d hapi-cqf-ruler          # start CQF Ruler (public image)
 #   docker compose --profile mercury up -d        # also start Mercury (local image)
-#   docker compose down                           # stop everything
+#   docker compose down                           # stop everything, keep loaded data
+#   docker compose down -v                        # also delete loaded data
 #
 # Health (wait for HTTP 200 before loading):
 #   curl http://localhost:8081/fhir/metadata      # CQF Ruler (JVM startup ~1-2 min)
@@ -25,6 +26,13 @@ services:
       - "8081:8080"
     environment:
       hapi.fhir.cql_enabled: "true"
+      # Persist to the volume below. The image's default is an in-memory database,
+      # which loses the load whenever the container stops.
+      spring.datasource.url: "jdbc:h2:file:/data/h2/cqf-ruler"
+    # The image's own user cannot write to a new volume's root-owned mount point.
+    user: root
+    volumes:
+      - hapi-data:/data
     deploy:
       resources:
         limits:
@@ -56,3 +64,7 @@ services:
         limits:
           cpus: "4.0"
           memory: 8g
+
+volumes:
+  hapi-data:
+    name: cqf-bench-hapi-data

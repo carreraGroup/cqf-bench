@@ -50,6 +50,10 @@ The first command materializes/prepares and records evidence. The second checks
 the cache, target identity, and live resource counts/content before skipping
 ingestion. Unsupported validation remains an explicit refusal, not a cache hit.
 
+For engines run locally in Docker, `load.py --snapshot` goes further: it saves the engine's
+data volume after a verified load and restores a copy on later runs, so each run starts from
+the same state. See `cqf_bench/snapshots.py`.
+
 Fixture suites require `isolation: dedicated-fixture`; they are refused when
 pointed at a performance target because their IDs intentionally collide.
 

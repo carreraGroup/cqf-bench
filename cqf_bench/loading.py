@@ -84,6 +84,7 @@ class EngineConfig:
     target_config: dict = field(default_factory=dict)
     validation: dict = field(default_factory=dict)
     isolation: str = "unknown"
+    snapshot: dict = field(default_factory=dict)
     capability_hints: list[str] = field(default_factory=list)
     disabled: bool = False
 
@@ -101,6 +102,7 @@ class EngineConfig:
             target_config=d.get("target_config", {}) or {},
             validation=d.get("validation", {}) or {},
             isolation=str(d.get("isolation", "unknown")),
+            snapshot=d.get("snapshot", {}) or {},
             capability_hints=list(d.get("capability_hints", []) or []),
             disabled=bool(d.get("disabled", False)),
         )
