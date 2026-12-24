@@ -11,7 +11,7 @@ usage() {
   cat <<'EOF'
 Usage: scripts/aws/upload_benchmark_assets.sh --bucket BUCKET --prefix PREFIX [options]
 
-Packages the current cqf-bench workspace (harness) for EC2 and uploads it to S3 so
+Packages the tracked files of this cqf-bench checkout (harness) for EC2 and uploads it to S3 so
 benchmark instances can start without manual file copying. The harness tarball already
 carries the in-repo tiny pool (bench/pools/tiny); larger tiers are tiled from a pool you
 optionally stage with --pool.
@@ -107,27 +107,23 @@ if [[ "${SKIP_HARNESS}" == "1" && "${#POOLS[@]}" -eq 0 ]]; then
 fi
 
 require_cmd aws
+require_cmd git
 require_cmd tar
 require_cmd mktemp
 
 upload_harness() {
   local tarball
   local sha
-  tarball="$(mktemp -t cqf-bench-src)"
+  local ref
+  tarball="$(mktemp "${TMPDIR:-/tmp}/cqf-bench-src.XXXXXX")"
 
-  # NOTE: excludes must NOT drop bench/pools — the tiny pool ships with the harness.
-  echo "Packaging cqf-bench workspace from ${REPO_ROOT}"
-  tar \
-    --exclude='.git' \
-    --exclude='.venv' \
-    --exclude='corpus' \
-    --exclude='results' \
-    --exclude='__pycache__' \
-    --exclude='.DS_Store' \
-    --exclude='docs-site/node_modules' \
-    -czf "${tarball}" \
-    -C "$(dirname "${REPO_ROOT}")" \
-    "$(basename "${REPO_ROOT}")"
+  # Package tracked files only. Untracked and gitignored files can hold credentials
+  # (.env, bench/config/local.engines.yaml) and must never reach S3. `git stash create`
+  # captures uncommitted edits to tracked files without changing the working tree.
+  echo "Packaging tracked files from ${REPO_ROOT} (untracked files are not uploaded)"
+  ref="$(git -C "${REPO_ROOT}" stash create)"
+  git -C "${REPO_ROOT}" archive --format=tar.gz --prefix=cqf-bench/ \
+    -o "${tarball}" "${ref:-HEAD}"
 
   sha="$(sha256_file "${tarball}")"
   echo "Uploading harness bundle -> s3://${BUCKET}/${PREFIX}/artifacts/cqf-bench-src.tar.gz"
@@ -145,7 +141,7 @@ upload_pool() {
   [[ -d "${pool_dir}" ]] || die "pool dir not found: ${pool_dir}"
   [[ -f "${pool_dir}/manifest.json" ]] || die "not a pool dir (no manifest.json): ${pool_dir}"
   base="$(basename "${pool_dir}")"
-  tarball="$(mktemp -t "cqf-bench-pool-${base}")"
+  tarball="$(mktemp "${TMPDIR:-/tmp}/cqf-bench-pool-${base}.XXXXXX")"
 
   echo "Packaging pool '${base}' from ${pool_dir}"
   tar -czf "${tarball}" -C "$(dirname "$(cd "${pool_dir}" && pwd)")" "${base}"

@@ -15,6 +15,8 @@ import gzip
 import http.client
 import io
 import json
+import os
+import re
 import time
 import urllib.error
 import urllib.request
@@ -116,6 +118,18 @@ class EngineConfig:
         return "bundle-rest"
 
 
+def _expand_headers(engine: EngineConfig) -> None:
+    """Replace ``${VAR}`` in header values from the environment; unset is an error."""
+    def value(match: re.Match) -> str:
+        if not os.environ.get(match[1]):
+            raise SystemExit(f"engine {engine.name}: environment variable {match[1]} is not set "
+                             "(used in headers)")
+        return os.environ[match[1]]
+
+    engine.headers = {k: re.sub(r"\$\{(\w+)\}", value, str(v))
+                      for k, v in engine.headers.items()}
+
+
 def load_engines(path: Path, only: list[str]) -> list[EngineConfig]:
     """Load engines from YAML; filter by --engine names, else drop disabled."""
     doc = yaml.safe_load(path.read_text()) or {}
@@ -128,6 +142,8 @@ def load_engines(path: Path, only: list[str]) -> list[EngineConfig]:
             raise SystemExit(f"--engine not found in {path}: {', '.join(sorted(missing))}")
     else:
         engines = [e for e in engines if not e.disabled]
+    for engine in engines:  # after filtering: an unselected engine's token is not needed
+        _expand_headers(engine)
     return engines
 
 
@@ -226,6 +242,7 @@ class BulkNdjsonStreamAdapter(LoadAdapter):
         # Bound concurrent ingest jobs: enough to parallelize the server's lock-free
         # row-building across cores, but not so many that resident chunks bloat memory.
         max_inflight = max(1, int(self.cfg.load.get("max_inflight_jobs", 6)))
+        job_timeout = float(self.cfg.load.get("job_timeout_seconds", 3600))
         chunks: dict[str, _Chunk] = {}
         counts: dict[str, int] = {}
         inflight: list[tuple[str, str]] = []
@@ -233,14 +250,20 @@ class BulkNdjsonStreamAdapter(LoadAdapter):
 
         def poll_done(rtype: str, job: str) -> None:
             url = base + "/ingest-jobs/" + job
+            deadline = time.monotonic() + job_timeout
             while True:
-                _, _, resp = _http("GET", url, headers=self.cfg.headers, timeout=self.timeout)
-                st = json.loads(resp or b"{}").get("status", "")
+                code, _, resp = _http("GET", url, headers=self.cfg.headers, timeout=self.timeout)
+                if not 200 <= code < 300:  # e.g. the server restarted and lost the job
+                    raise RuntimeError(f"{rtype} ingest job {job} HTTP {code}: {resp[:200]!r}")
+                st = str(json.loads(resp or b"{}").get("status", ""))
                 progress(0, f"ingesting {rtype}")
                 if st.lower() == "completed":
                     return
-                if st.lower() == "failed":
-                    raise RuntimeError(f"{rtype} ingest job {job} failed: {resp[:200]!r}")
+                if st.lower() in ("failed", "error", "cancelled", "canceled", "aborted"):
+                    raise RuntimeError(f"{rtype} ingest job {job} {st}: {resp[:200]!r}")
+                if time.monotonic() >= deadline:
+                    raise RuntimeError(f"{rtype} ingest job {job} still {st or 'unknown'!r} "
+                                       f"after {job_timeout:.0f}s (load.job_timeout_seconds)")
                 time.sleep(0.2)
 
         def send(rtype: str, chunk: _Chunk) -> None:

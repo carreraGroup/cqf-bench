@@ -246,7 +246,10 @@ imds_get() {
 
 install_host_deps() {
   echo "Installing host dependencies"
-  dnf install -y awscli curl docker jq python3 python3-pip tar gzip xfsprogs
+  # Amazon Linux 2023: python3 is 3.9, below this project's floor, and the preinstalled
+  # curl-minimal provides curl and conflicts with the full package.
+  dnf install -y awscli docker jq python3.11 python3.11-pip tar gzip xfsprogs
+  command -v curl >/dev/null 2>&1 || dnf install -y curl-minimal
   systemctl enable --now docker
 }
 
@@ -633,7 +636,7 @@ main() {
   require_cmd aws
   require_cmd docker
   require_cmd jq
-  require_cmd python3
+  require_cmd python3.11
   capture_instance_metadata
 
   echo "Verifying AWS identity"

@@ -123,6 +123,9 @@ the JSON above.
 | Q06 | ❌ — |
 ```
 
+Fixture, CONF and measure-mode files get their own column, such as `engine (CONF)`. If files
+differ in scale, mode or pool, the report says they are not directly comparable.
+
 When several engines are selected, each adds its own result column, placing engines
 side by side.
 

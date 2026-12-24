@@ -190,6 +190,8 @@ aws ec2 run-instances \
   --key-name "${EC2_KEY_NAME}" \
   --subnet-id "${EC2_SUBNET_ID}" \
   --security-group-ids "${EC2_SECURITY_GROUP_ID}" \
+  --instance-initiated-shutdown-behavior terminate \
+  --user-data $'#!/usr/bin/env bash\nshutdown -h +720' \
   --block-device-mappings '[
     {
       "DeviceName": "/dev/xvda",
@@ -210,6 +212,9 @@ aws ec2 run-instances \
     }
   ]'
 ```
+
+The `--user-data` line terminates the instance after 12 hours, so a forgotten one cannot
+keep billing. Raise the 720 minutes if you need longer. A reboot clears the limit.
 
 Copy the returned `InstanceId`.
 

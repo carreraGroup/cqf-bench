@@ -58,7 +58,7 @@ engines:
 | `cqf_base_path` | string | Path prefix for CQF operations (`$evaluate`). |
 | `fhir_base_path` | string | Path prefix for FHIR resource writes (libraries, valuesets). |
 | `data_base_path` | string | Path prefix for data loading. Defaults to `fhir_base_path`. |
-| `headers` | map | Request headers; `${VAR}` is expanded from the environment. |
+| `headers` | map | Request headers; `${VAR}` is expanded from the environment. An unset variable is an error for a selected engine. |
 | `load` | map | Optional load tuning (see below). |
 | `disabled` | bool | If `true`, the engine is skipped unless named explicitly with `--engine`. |
 | `disabled_reason` | string | Human-readable reason, shown in config. |
@@ -76,6 +76,7 @@ Optional, per engine. Inferred from the adapter when omitted.
 | --- | --- | --- |
 | `mode` | string | `bulk-ndjson` (Mercury `/api/ingest-stream`) or `bundle-rest` (transaction bundles). Inferred from `adapter` if unset. |
 | `max_inflight_jobs` | int | For `bulk-ndjson`: bound on concurrent in-flight ingest jobs (default 6) so the server doesn't hold many parsed chunks at once. |
+| `job_timeout_seconds` | number | For `bulk-ndjson`: fail the load if one ingest job runs longer than this (default 3600). |
 
 ### Engine snapshots (`snapshot`)
 

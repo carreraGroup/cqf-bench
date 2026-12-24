@@ -34,7 +34,7 @@ Before launching EC2, make sure you have:
   - `ecr:GetDownloadUrlForLayer`
   - `ecr:BatchCheckLayerAvailability`
 - A Mercury image in ECR:
-  - `814402325686.dkr.ecr.us-east-1.amazonaws.com/mercury-cqf-bench:latest`
+  - `YOUR_ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/mercury-cqf-bench:latest`
 - A Mercury image built for:
   - `linux/amd64` if the EC2 is x86_64
   - or multi-arch (`linux/amd64,linux/arm64`)
@@ -47,13 +47,23 @@ For each instance type you want to test:
 - Use **On-Demand**
 - Attach the IAM role
 - Allow SSH from your IP
+- Set **Shutdown behavior** to **Terminate**
 - SSH in as `ec2-user`
+
+Then set a hard limit first, so a forgotten or hung instance cannot keep billing. This
+terminates it after 12 hours; change the minutes if you need longer:
+
+```bash
+sudo shutdown -h +720
+```
+
+A reboot clears this limit, so set it again if the instance restarts.
 
 ## 2. Install Host Dependencies
 
 ```bash
 sudo dnf upgrade -y
-sudo dnf install -y git tar gzip which python3 python3-pip docker
+sudo dnf install -y git tar gzip which python3.11 python3.11-pip docker
 
 sudo systemctl enable --now docker
 sudo usermod -aG docker ec2-user
@@ -66,7 +76,7 @@ Verify:
 aws --version
 curl --version
 git --version
-python3 --version
+python3.11 --version
 docker --version
 docker ps
 aws sts get-caller-identity
@@ -108,22 +118,26 @@ Login to ECR:
 
 ```bash
 aws ecr get-login-password --region us-east-1 \
-  | docker login --username AWS --password-stdin 814402325686.dkr.ecr.us-east-1.amazonaws.com
+  | docker login --username AWS --password-stdin YOUR_ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com
 ```
 
 Pull and run:
 
 ```bash
-docker pull 814402325686.dkr.ecr.us-east-1.amazonaws.com/mercury-cqf-bench:latest
+docker pull YOUR_ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/mercury-cqf-bench:latest
 
 docker rm -f mercury-cqf-bench 2>/dev/null || true
 docker run -d \
   --name mercury-cqf-bench \
+  -e MERCURY_PACKS=interoperability \
+  -e MERCURY_INTEROPERABILITY_PACK_ENABLED=true \
+  -e MALLOC_ARENA_MAX=2 \
+  -e MERCURY_ROCKS_DISABLE_WAL=true \
   -p 8080:8080 \
   --cpus 4 \
   --memory 8g \
   --cpuset-cpus 0-3 \
-  814402325686.dkr.ecr.us-east-1.amazonaws.com/mercury-cqf-bench:latest
+  YOUR_ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/mercury-cqf-bench:latest
 ```
 
 Wait for health:

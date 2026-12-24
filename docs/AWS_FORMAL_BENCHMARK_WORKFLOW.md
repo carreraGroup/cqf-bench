@@ -42,13 +42,14 @@ report.py          --dir <results>               # HTML + Markdown
 The workflow uses three scripts:
 
 - `scripts/aws/upload_benchmark_assets.sh`
-  - Packages the current `cqf-bench` workspace (harness), which carries `bench/pools/tiny`
+  - Packages this checkout's tracked files (harness), which carries `bench/pools/tiny`
   - Optionally tars + sha256s + uploads a maintainer-built pool (`--pool`)
   - Uploads to S3
 - `scripts/aws/launch_ec2_benchmark.sh`
   - Launches one EC2 instance per requested instance type
   - Supplies boot-time user-data
-  - Self-terminates instances when the run finishes
+  - Self-terminates instances when the run succeeds, fails, or reaches
+    `--max-runtime-hours` (default 12)
 - `scripts/aws/ec2_benchmark_runner.sh`
   - Runs on the EC2 instance
   - Installs Docker + Python
@@ -260,6 +261,21 @@ Both engines take the same pool options. To run above the tiny pool, add **one**
 ```
 
 The pool is resolved **once per instance** and tiled for every scale in `--scales`.
+
+## Cost safety
+
+Each instance terminates itself on success, on any error, on a reboot, and at a hard
+deadline set as its first boot step. The deadline is 12 hours unless you pass
+`--max-runtime-hours N`; a run that needs longer is cut off, so raise it for large scales.
+
+If an instance never runs its boot script, none of this applies. Check for leftovers after a
+run, and set an AWS Budgets alert on the account:
+
+```bash
+aws ec2 describe-instances --region us-east-1 \
+  --filters Name=tag:Project,Values=cqf-bench Name=instance-state-name,Values=pending,running \
+  --query 'Reservations[].Instances[].[InstanceId,LaunchTime]' --output table
+```
 
 ## Spot vs On-Demand
 

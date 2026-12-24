@@ -5,7 +5,14 @@ import hashlib
 import json
 from pathlib import Path
 
-from cqf_bench.loading import BundleRestAdapter, EngineConfig
+import pytest
+
+from cqf_bench.loading import (
+    BulkNdjsonStreamAdapter,
+    BundleRestAdapter,
+    EngineConfig,
+    load_engines,
+)
 
 
 def _canonical_hash(value: dict) -> str:
@@ -55,3 +62,36 @@ def test_bundle_adapter_rejects_count_only_validation(monkeypatch, tmp_path: Pat
     )
     assert result["verified"] is False
     assert result["reason"] == "count or content mismatch"
+
+
+def _engines_yaml(tmp_path: Path) -> Path:
+    path = tmp_path / "engines.yaml"
+    path.write_text("engines:\n"
+                    "- {name: a, base_url: 'http://a', headers: {Authorization: 'Bearer ${T_A}'}}\n"
+                    "- {name: b, base_url: 'http://b', headers: {Authorization: 'Bearer ${T_B}'}}\n")
+    return path
+
+
+def test_header_variables_are_expanded_for_selected_engines_only(monkeypatch, tmp_path: Path):
+    monkeypatch.setenv("T_A", "secret")
+    monkeypatch.delenv("T_B", raising=False)
+    engine, = load_engines(_engines_yaml(tmp_path), ["a"])
+    assert engine.headers == {"Authorization": "Bearer secret"}
+    with pytest.raises(SystemExit, match="T_B is not set"):
+        load_engines(_engines_yaml(tmp_path), ["b"])
+
+
+@pytest.mark.parametrize("poll, message", [
+    ((404, {}, b"{}"), "HTTP 404"),
+    ((200, {}, b'{"status": "cancelled"}'), "cancelled"),
+    ((200, {}, b'{"status": "running"}'), "still 'running'"),
+])
+def test_lost_ingest_job_fails_instead_of_hanging(monkeypatch, tmp_path: Path, poll, message):
+    def fake_http(method, url, *, body=None, headers, timeout):
+        return (202, {}, b'{"jobId": "j1"}') if method == "POST" else poll
+
+    monkeypatch.setattr("cqf_bench.loading._http", fake_http)
+    cfg = EngineConfig(name="m", base_url="http://stub", load={"job_timeout_seconds": 0})
+    adapter = BulkNdjsonStreamAdapter(cfg, line_source=lambda: iter([("Patient", "{}")]))
+    with pytest.raises(RuntimeError, match=message):
+        adapter.load(tmp_path, {}, lambda *_: None)

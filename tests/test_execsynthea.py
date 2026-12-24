@@ -234,3 +234,13 @@ def test_unreachable_engine_is_recorded(mini_pool, answer_key, catalog_dir, monk
     assert len(records) == 9
     assert all(r["status"] == "ERROR" and "refused" in r["errors"][0] for r in records)
     build_summary([{"engine": "down", "scenarios": records}])  # still renderable
+
+
+def test_response_without_a_value_is_never_a_correct_false(
+    mini_pool, answer_key, catalog_dir, monkeypatch
+):
+    monkeypatch.setattr(execsynthea, "_http", lambda *a, **k: (
+        200, {}, b'{"resourceType": "OperationOutcome"}'))
+    for r in _make_executor(mini_pool, answer_key, catalog_dir).run_all():
+        assert r["correct"] == 0 and r["passed"] is False
+        assert r["latency_ms"]["p50"] is None and "no value" in r["errors"][0]

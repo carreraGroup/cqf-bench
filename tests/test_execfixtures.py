@@ -13,6 +13,9 @@ from cqf_bench.loading import EngineConfig
 SUITE = Path(__file__).resolve().parents[1] / "bench" / "scenarios" / "blaze-derived"
 
 
+EMPTY = (200, {}, b'{"resourceType": "Bundle", "total": 0}')  # also answers the reset check
+
+
 def test_suite_loads_all_fixtures():
     scenarios = execfixtures.load_fixture_suite(SUITE)
     assert len(scenarios) == 10
@@ -33,7 +36,7 @@ def test_runner_reproduces_expected_counts(monkeypatch):
             report = {"resourceType": "MeasureReport", "group": [{"population": [
                 {"code": {"coding": [{"code": "initial-population"}]}, "count": exp}]}]}
             return (200, {}, json.dumps(report).encode())
-        return (200, {}, b"{}")  # $clear-cache, DELETE data/{i}, load bundle
+        return EMPTY  # $clear-cache, reset, load bundle
 
     monkeypatch.setattr(execfixtures, "_http", fake_http)
     cfg = EngineConfig(name="fake", base_url="http://stub", isolation="dedicated-fixture")
@@ -51,7 +54,7 @@ def test_runner_flags_disagreement(monkeypatch):
             report = {"resourceType": "MeasureReport", "group": [{"population": [
                 {"code": {"coding": [{"code": "initial-population"}]}, "count": 999}]}]}
             return (200, {}, json.dumps(report).encode())
-        return (200, {}, b"{}")
+        return EMPTY
 
     monkeypatch.setattr(execfixtures, "_http", fake_http)
     cfg = EngineConfig(name="fake", base_url="http://stub", isolation="dedicated-fixture")
@@ -70,10 +73,43 @@ def test_fixture_without_a_response_does_not_end_the_run(monkeypatch):
     def fake_http(method, url, *, body=None, headers, timeout):
         if "$evaluate-measure" in url:
             raise TimeoutError("timed out")
-        return (200, {}, b"{}")
+        return EMPTY
 
     monkeypatch.setattr(execfixtures, "_http", fake_http)
     cfg = EngineConfig(name="fake", base_url="http://stub", isolation="dedicated-fixture")
     records = execfixtures.FixtureRunner(cfg, SUITE).run_all()
     assert len(records) == 10
     assert all(r["status"] == "TIMEOUT" and r["passed"] is False for r in records)
+
+
+def _requests(monkeypatch, adapter, count=0):
+    calls = []
+
+    def fake_http(method, url, *, body=None, headers, timeout):
+        calls.append((method, url, body))
+        return (200, {}, json.dumps({"total": count}).encode())
+
+    monkeypatch.setattr(execfixtures, "_http", fake_http)
+    cfg = EngineConfig(name="fake", base_url="http://stub", cqf_base_path="/cqf",
+                       adapter=adapter, isolation="dedicated-fixture")
+    return execfixtures.FixtureRunner(cfg, SUITE, scenario_ids={"Q10"}).run_all(), calls
+
+
+def test_generic_engine_uses_standard_fhir_for_load_and_reset(monkeypatch):
+    _, calls = _requests(monkeypatch, "hapi-cqf-ruler")
+    bundles = [json.loads(body) for method, url, body in calls
+               if (method, url) == ("POST", "http://stub/fhir")]
+    assert {e["request"]["method"] for e in bundles[0]["entry"]} == {"DELETE"}
+    assert {e["request"]["method"] for e in bundles[1]["entry"]} == {"PUT"}
+    assert not any("/data/" in url for _, url, _ in calls)
+
+
+def test_mercury_keeps_its_data_api(monkeypatch):
+    _, calls = _requests(monkeypatch, "mercury-cqf")
+    assert ("POST", "http://stub/cqf/data/bundle") in [(m, u) for m, u, _ in calls]
+
+
+def test_leftover_patients_invalidate_a_fixture(monkeypatch):
+    records, calls = _requests(monkeypatch, "hapi-cqf-ruler", count=3)
+    assert records[0]["status"] == "ERROR" and "not empty" in records[0]["errors"][0]
+    assert not any("$evaluate-measure" in url for _, url, _ in calls)

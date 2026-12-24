@@ -42,30 +42,64 @@ def load_fixture_suite(suite_dir: Path) -> list[dict]:
     return scenarios
 
 
+class FixtureResetError(RuntimeError):
+    """The engine could not be emptied, so a population count would be meaningless."""
+
+
 class FixtureRunner:
     def __init__(self, cfg: EngineConfig, suite_dir: Path, timeout: float = 120.0,
                  scenario_ids: set[str] | None = None):
         self.cfg = cfg
         self.timeout = timeout
+        self._delete_bundle: bytes | None = None
         self.scenarios = [s for s in load_fixture_suite(suite_dir)
                           if scenario_ids is None or s.get("id") in scenario_ids]
 
     def _hdrs(self) -> dict:
         return {"Content-Type": "application/fhir+json", **self.cfg.headers}
 
+    def _bulk_api(self) -> bool:
+        return self.cfg.load_mode() == "bulk-ndjson"
+
     def _reset(self) -> None:
-        """Fresh-engine-state: clear compiled CQL artifacts + delete reused patient ids."""
+        """Fresh-engine-state: clear compiled CQL artifacts + delete reused resources."""
         cqf = self.cfg.base_url + self.cfg.cqf_base_path
         try:
             _http("POST", f"{cqf}/$clear-cache", body=None, headers=self.cfg.headers,
                   timeout=self.timeout)
         except Exception:  # noqa: BLE001
             pass
+        if not self._bulk_api():
+            self._reset_fhir()
+            return
         for i in range(RESET_PATIENT_IDS):
             try:
                 _http("DELETE", f"{cqf}/data/{i}", headers=self.cfg.headers, timeout=self.timeout)
             except Exception:  # noqa: BLE001
                 pass
+
+    def _reset_fhir(self) -> None:
+        """Standard FHIR reset: delete every resource any fixture creates, then check."""
+        fhir = self.cfg.base_url + self.cfg.fhir_base_path
+        if self._delete_bundle is None:
+            urls = {entry["request"]["url"] for sc in self.scenarios
+                    for entry in json.loads(Path(sc["_bundle"]).read_bytes())["entry"]}
+            # Patients last, after the resources that refer to them.
+            ordered = sorted(urls, key=lambda url: (url.startswith("Patient/"), url))
+            self._delete_bundle = json.dumps({
+                "resourceType": "Bundle", "type": "transaction",
+                "entry": [{"request": {"method": "DELETE", "url": url}} for url in ordered],
+            }).encode()
+        status, _, resp = _http("POST", fhir, body=self._delete_bundle, headers=self._hdrs(),
+                                timeout=self.timeout)
+        if not 200 <= status < 300:
+            raise FixtureResetError(f"reset HTTP {status}: {resp[:150]!r}")
+        status, _, resp = _http("GET", f"{fhir}/Patient?_summary=count",
+                                headers={"Cache-Control": "no-cache", **self.cfg.headers},
+                                timeout=self.timeout)
+        remaining = json.loads(resp or b"{}").get("total") if 200 <= status < 300 else None
+        if remaining != 0:
+            raise FixtureResetError(f"engine is not empty after reset: {remaining} patients")
 
     def run_fixture(self, sc: dict, progress=None) -> dict:
         cqf = self.cfg.base_url + self.cfg.cqf_base_path
@@ -73,7 +107,9 @@ class FixtureRunner:
         self._reset()
 
         # setup (outside any timing): load the self-contained bundle
-        status, _, resp = _http("POST", f"{cqf}/data/bundle", body=Path(sc["_bundle"]).read_bytes(),
+        load_url = (f"{cqf}/data/bundle" if self._bulk_api()
+                    else self.cfg.base_url + self.cfg.fhir_base_path)
+        status, _, resp = _http("POST", load_url, body=Path(sc["_bundle"]).read_bytes(),
                                 headers=self._hdrs(), timeout=self.timeout)
         if not 200 <= status < 300:
             if progress:
@@ -133,8 +169,9 @@ class FixtureRunner:
         """Record a fixture whose request got no response, then let the suite continue."""
         try:
             return self.run_fixture(sc, progress)
-        except REQUEST_FAILURES as exc:
-            failure, message = describe_failure(exc)
+        except (FixtureResetError, *REQUEST_FAILURES) as exc:
+            failure, message = ((ERROR, str(exc)) if isinstance(exc, FixtureResetError)
+                                else describe_failure(exc))
             if progress:
                 progress(1, sc["id"])
             return {"id": sc["id"], "description": sc.get("name"), "passed": False,

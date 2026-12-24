@@ -11,7 +11,8 @@ Usage: scripts/aws/launch_ec2_benchmark.sh [options]
 
 Launches one EC2 instance per requested instance type. Each instance downloads
 the uploaded cqf-bench bundle, runs scripts/aws/ec2_benchmark_runner.sh via
-user-data, uploads results to S3, and terminates itself on completion.
+user-data, uploads results to S3, and terminates itself when the run succeeds,
+fails, or reaches --max-runtime-hours, whichever comes first.
 
 Required:
   --bucket BUCKET
@@ -43,6 +44,7 @@ Benchmark options:
   --execute-timeout SECONDS     default 120
 
 Instance options:
+  --max-runtime-hours N         Terminate after N hours no matter what, 1-168 (default: 12)
   --market MODE                 on-demand | spot (default: on-demand)
   --key-name NAME               Optional SSH key pair
   --root-volume-gb N            Root EBS size (default: 300)
@@ -88,6 +90,7 @@ EXECUTE_TIMEOUT="120"
 POOL_TIER=""
 POOL_S3=""
 MARKET="on-demand"
+MAX_RUNTIME_HOURS="12"
 KEY_NAME=""
 ROOT_VOLUME_GB="300"
 STAGE_DEVICE=""
@@ -176,6 +179,10 @@ while [[ $# -gt 0 ]]; do
       EXECUTE_TIMEOUT="${2:-}"
       shift 2
       ;;
+    --max-runtime-hours)
+      MAX_RUNTIME_HOURS="${2:-}"
+      shift 2
+      ;;
     --market)
       MARKET="${2:-}"
       shift 2
@@ -231,6 +238,9 @@ done
 [[ "${ENGINE}" == "mercury" || "${ENGINE}" == "hapi-cqf-ruler" ]] || die "--engine must be mercury or hapi-cqf-ruler"
 [[ "${MARKET}" == "on-demand" || "${MARKET}" == "spot" ]] || die "--market must be on-demand or spot"
 [[ "${MODE}" == "per-patient" || "${MODE}" == "measure" ]] || die "--mode must be per-patient or measure"
+if ! [[ "${MAX_RUNTIME_HOURS}" =~ ^[1-9][0-9]{0,2}$ ]] || (( MAX_RUNTIME_HOURS > 168 )); then
+  die "--max-runtime-hours must be a whole number from 1 to 168"
+fi
 if [[ "${ENGINE}" == "mercury" && -z "${MERCURY_IMAGE}" ]]; then
   die "--mercury-image is required when --engine mercury"
 fi
@@ -244,16 +254,34 @@ require_cmd mktemp
 for instance_type in "${INSTANCE_TYPES[@]}"; do
   run_ts="$(date -u +%Y%m%dT%H%M%SZ)"
   run_id="${run_ts}-${ENGINE}-${instance_type//./-}"
-  user_data_file="$(mktemp -t "cqf-bench-user-data.${instance_type//./-}")"
+  user_data_file="$(mktemp "${TMPDIR:-/tmp}/cqf-bench-user-data.${instance_type//./-}.XXXXXX")"
 
   cat > "${user_data_file}" <<EOF
 #!/usr/bin/env bash
+# Billing guard. Shutdown terminates this instance, and it must happen however the run ends:
+#   - any exit, successful or not: the EXIT trap
+#   - a hang, or this script being killed: the deadline scheduled here
+#   - a reboot, which would drop both: a unit that shuts down on the next boot
+trap 'shutdown -h now || systemctl poweroff --force' EXIT
+shutdown -h +$(( MAX_RUNTIME_HOURS * 60 )) "cqf-bench reached its ${MAX_RUNTIME_HOURS}h limit"
 set -euo pipefail
+unit_dir="\${CQF_BENCH_UNIT_DIR:-/etc/systemd/system}"
+cat > "\${unit_dir}/cqf-bench-reboot-guard.service" <<'UNIT'
+[Unit]
+Description=Terminate this cqf-bench instance if it reboots
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl poweroff
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl enable cqf-bench-reboot-guard.service
+
 dnf install -y awscli tar gzip
-mkdir -p /opt
 rm -rf /opt/cqf-bench
+mkdir -p /opt/cqf-bench
 aws s3 cp "s3://${BUCKET}/${PREFIX}/artifacts/cqf-bench-src.tar.gz" /opt/cqf-bench-src.tar.gz --region $(shell_quote "${REGION}")
-tar -xzf /opt/cqf-bench-src.tar.gz -C /opt
+tar -xzf /opt/cqf-bench-src.tar.gz -C /opt/cqf-bench --strip-components=1
 cd /opt/cqf-bench
 bash scripts/aws/ec2_benchmark_runner.sh \
   --bucket $(shell_quote "${BUCKET}") \
@@ -274,7 +302,6 @@ bash scripts/aws/ec2_benchmark_runner.sh \
   $( [[ -n "${DOCKER_MEMORY}" ]] && printf -- '--docker-memory %q ' "${DOCKER_MEMORY}" )\
   $( [[ "${ENGINE}" == "mercury" ]] && printf -- '--mercury-image %q ' "${MERCURY_IMAGE}" )\
   $( [[ "${ENGINE}" == "hapi-cqf-ruler" ]] && printf -- '--ruler-image %q ' "${RULER_IMAGE}" )
-shutdown -h now
 EOF
 
   echo
@@ -315,6 +342,7 @@ EOF
   fi
 
   instance_id="$("${cmd[@]}")"
-  echo "Launched ${instance_id} (${instance_type})"
+  echo "Launched ${instance_id} (${instance_type}); terminates within ${MAX_RUNTIME_HOURS}h"
+  echo "Stop it early with: aws ec2 terminate-instances --instance-ids ${instance_id} --region ${REGION}"
   echo "Follow results with: aws s3 ls s3://${BUCKET}/${PREFIX}/results/${run_id}/ --recursive --region ${REGION}"
 done

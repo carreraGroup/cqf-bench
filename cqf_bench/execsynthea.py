@@ -128,11 +128,17 @@ class SyntheaExecutor:
         self.binding = [q for q in json.loads((self.catalog_dir / "querycatalog.json").read_text())["queries"]
                         if scenario_ids is None or q.get("id") in scenario_ids]
         self.artifact_manifest = validate_artifacts(self.catalog_dir)
+        self._patient_ids: list[tuple[str, str]] | None = None
+        self._prepare_failure: Exception | None = None
+        self._prepared = False
 
     # -- patient enumeration (same tiled ids the loader created) --
-    def _patients(self):
-        return expander.iter_expanded_patient_ids(
-            self.pool_dir, self.pool_manifest, self.k, self.seed, self.max_patients)
+    def _patients(self) -> list[tuple[str, str]]:
+        # Listing ids decompresses the whole pool, so do it once rather than per query.
+        if self._patient_ids is None:
+            self._patient_ids = list(expander.iter_expanded_patient_ids(
+                self.pool_dir, self.pool_manifest, self.k, self.seed, self.max_patients))
+        return self._patient_ids
 
     def _n_patients(self) -> int:
         base = self.pool_manifest["scale"]
@@ -268,6 +274,12 @@ class SyntheaExecutor:
             requests += 1
             if 200 <= status < 300:
                 ok += 1
+                if value is None:  # no answer in the response; never read it as false
+                    if len(errors) < 3:
+                        errors.append(f"{tiled_id[:8]}: response has no value for {expr}")
+                    if progress:
+                        progress(1, qid)
+                    continue
                 got = _coerce(rtype, value)
                 if _qualifies(rtype, got):
                     engine_pop += 1
@@ -339,12 +351,22 @@ class SyntheaExecutor:
                 "expected_population": None, "engine_population": None,
                 "latency_ms": _latency_stats([]), "errors": [message]}
 
-    def run_all(self, progress=None, mode: str = "per-patient") -> list[dict]:
+    def prepare(self) -> None:
+        """Install artifacts and list patients: setup that must stay out of query timing."""
+        if self._prepared:
+            return
+        self._prepared = True
+        self._patients()
         try:
             self.artifact_install_evidence = self.preload()
         except REQUEST_FAILURES as exc:
+            self._prepare_failure = exc
+
+    def run_all(self, progress=None, mode: str = "per-patient") -> list[dict]:
+        self.prepare()
+        if self._prepare_failure is not None:
             # Unreachable engine: record it, so the other engines' results survive.
-            return [self._no_response(q, exc) for q in self.binding]
+            return [self._no_response(q, self._prepare_failure) for q in self.binding]
         if mode == "measure":
             return [self.run_measure(q, progress) for q in self.binding]
         return [self.run_query(q, progress) for q in self.binding]
