@@ -7,12 +7,14 @@ runner end-to-end without a live server. `execsynthea` binds `_http` at import, 
 from __future__ import annotations
 
 import json
+from urllib.error import URLError
 from urllib.parse import parse_qs, urlparse
 
 import re
 
 from cqf_bench import execsynthea, expander, querycatalog
 from cqf_bench.loading import EngineConfig
+from cqf_bench.reporting import build_summary
 
 SCALE = 6  # 3-patient pool → 2 tiles → 6 patients
 
@@ -69,7 +71,7 @@ def test_capability_probe_marks_unsupported(mini_pool, answer_key, catalog_dir, 
     for r in records:
         assert r["conformance"] == "unsupported"
         assert r["status"] == "UNSUPPORTED"
-        assert r["passed"] is True          # unsupported is informative, not a failure
+        assert r["passed"] is False         # informative, but never scored as correct
         assert "requests" not in r          # short-circuited on the first probe
 
 
@@ -109,7 +111,7 @@ def test_measure_mode_unsupported(mini_pool, answer_key, catalog_dir, monkeypatc
     monkeypatch.setattr(execsynthea, "_http", fake_http)
     records = _make_executor(mini_pool, answer_key, catalog_dir).run_all(mode="measure")
     for r in records:
-        assert r["conformance"] == "unsupported" and r["passed"] is True
+        assert r["conformance"] == "unsupported" and r["passed"] is False
 
 
 def test_wrong_engine_fails(mini_pool, answer_key, catalog_dir, monkeypatch):
@@ -149,7 +151,9 @@ def test_artifact_install_reuses_only_matching_server_content(
                 return 200, {}, json.dumps(state[url]).encode()
             return 404, {}, b"{}"
         if method == "PUT":
-            state[url] = json.loads(body)
+            # a real server stamps meta on write; that must not defeat reuse
+            state[url] = {**json.loads(body), "meta": {
+                "versionId": "1", "lastUpdated": "2026-01-01T00:00:00Z", "source": "#abc"}}
             return 200, {}, b"{}"
         raise AssertionError((method, url))
 
@@ -167,3 +171,76 @@ def test_artifact_install_reuses_only_matching_server_content(
     assert evidence2["installed"] == 0
     assert evidence2["reused"] == 11
     assert not any(method == "PUT" for method, _url in calls)
+
+
+def test_unsupported_engine_scores_zero_in_report(mini_pool, answer_key, catalog_dir, monkeypatch):
+    def fake_http(method, url, *, body=None, headers, timeout):
+        return (200, {}, b"{}") if method == "PUT" else (404, {}, b"")
+
+    monkeypatch.setattr(execsynthea, "_http", fake_http)
+    records = _make_executor(mini_pool, answer_key, catalog_dir).run_all()
+    summary = build_summary([{"engine": "empty", "scenarios": records}])
+    assert summary["engines"][0]["passed"] == 0
+    assert summary["engines"][0]["pass_pct"] == 0
+
+
+def test_one_timeout_is_recorded_and_the_run_continues(
+    mini_pool, answer_key, catalog_dir, monkeypatch
+):
+    out, man = mini_pool
+    t2b = _tiled_to_base(out, man)
+    first_patient = next(iter(t2b))
+
+    def fake_http(method, url, *, body=None, headers, timeout):
+        if method == "PUT":
+            return (200, {}, b"{}")
+        qs = parse_qs(urlparse(url).query)
+        subj, expr = qs["subject"][0].split("/")[-1], qs["expression"][0]
+        if expr == "Q02" and subj == first_patient:
+            raise TimeoutError("timed out")
+        val = answer_key["queries"][expr]["per_patient"][t2b[subj]]
+        return (200, {}, json.dumps({"resourceType": "Parameters",
+                                     "parameter": [_param(expr, val)]}).encode())
+
+    monkeypatch.setattr(execsynthea, "_http", fake_http)
+    by_id = {r["id"]: r for r in _make_executor(mini_pool, answer_key, catalog_dir).run_all()}
+    assert by_id["Q02"]["status"] == "TIMEOUT" and by_id["Q02"]["passed"] is False
+    assert by_id["Q02"]["requests"] == SCALE and by_id["Q02"]["correct"] == SCALE - 1
+    assert all(r["passed"] for qid, r in by_id.items() if qid != "Q02")
+
+
+def test_hung_engine_stops_each_query_early(mini_pool, answer_key, catalog_dir, monkeypatch):
+    def fake_http(method, url, *, body=None, headers, timeout):
+        if method == "PUT":
+            return (200, {}, b"{}")
+        raise URLError(TimeoutError("timed out"))
+
+    monkeypatch.setattr(execsynthea, "_http", fake_http)
+    ex = _make_executor(mini_pool, answer_key, catalog_dir)
+    for r in ex.run_all():
+        assert r["status"] == "TIMEOUT" and r["passed"] is False
+        assert r["requests"] == execsynthea.MAX_CONSECUTIVE_FAILURES < SCALE
+        assert r["expected_population"] == ex._expected_population(r["id"])
+    for r in ex.run_all(mode="measure"):
+        assert r["status"] == "TIMEOUT" and r["passed"] is False
+
+
+def test_unreachable_engine_is_recorded(mini_pool, answer_key, catalog_dir, monkeypatch):
+    def fake_http(method, url, *, body=None, headers, timeout):
+        raise URLError(ConnectionRefusedError("refused"))
+
+    monkeypatch.setattr(execsynthea, "_http", fake_http)
+    records = _make_executor(mini_pool, answer_key, catalog_dir).run_all()
+    assert len(records) == 9
+    assert all(r["status"] == "ERROR" and "refused" in r["errors"][0] for r in records)
+    build_summary([{"engine": "down", "scenarios": records}])  # still renderable
+
+
+def test_response_without_a_value_is_never_a_correct_false(
+    mini_pool, answer_key, catalog_dir, monkeypatch
+):
+    monkeypatch.setattr(execsynthea, "_http", lambda *a, **k: (
+        200, {}, b'{"resourceType": "OperationOutcome"}'))
+    for r in _make_executor(mini_pool, answer_key, catalog_dir).run_all():
+        assert r["correct"] == 0 and r["passed"] is False
+        assert r["latency_ms"]["p50"] is None and "no value" in r["errors"][0]

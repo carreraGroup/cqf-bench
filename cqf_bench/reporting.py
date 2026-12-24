@@ -28,6 +28,31 @@ def load_results(paths: list[Path]) -> list[dict]:
     return out
 
 
+def _credited(scenario: dict, stat: str) -> float | None:
+    """A latency stat, only for a passing timed query (CONF probes are untimed)."""
+    if scenario.get("conformance") or not scenario.get("passed"):
+        return None
+    return (scenario.get("latency_ms") or {}).get(stat)
+
+
+def _column_name(result: dict) -> str:
+    """Tell apart the several result files one engine can produce."""
+    if result.get("mode") == "measure":
+        return f"{result['engine']} (measure)"
+    if "suite" in result:  # execute_conf.py / execute_fixtures.py
+        return f"{result['engine']} ({'CONF' if result['suite'] == 'CONF' else 'fixtures'})"
+    return result["engine"]
+
+
+def _conflict_note(summary: dict) -> str | None:
+    if not summary.get("conflicts"):
+        return None
+    names = {"scale": "scale", "mode": "mode", "pool_sha256": "pool"}
+    parts = [f"{names[k]} ({', '.join(str(v)[:16] for v in values)})"
+             for k, values in summary["conflicts"].items()]
+    return "Not directly comparable: these results differ in " + "; ".join(parts) + "."
+
+
 def build_summary(results: list[dict]) -> dict:
     """Aggregate per-engine results into engines + a scenario x engine matrix."""
     engines = []
@@ -36,15 +61,16 @@ def build_summary(results: list[dict]) -> dict:
     for r in results:
         passed = sum(1 for s in r["scenarios"] if s["passed"])
         total = len(r["scenarios"])
+        # Only a query that passed earns a time: the correct subset of a failing query is not
+        # a fair sample.
         # Headline latency is over CAP scenarios with a credited (correctness-gated)
         # timing only: CONF probes are untimed, and a CAP scenario with zero correct
         # responses has None stats. Aggregating those in would misstate speed.
-        p50s = sorted(s["latency_ms"]["p50"] for s in r["scenarios"]
-                      if not s.get("conformance") and s["latency_ms"]["p50"] is not None)
-        p95s = [s["latency_ms"]["p95"] for s in r["scenarios"]
-                if not s.get("conformance") and s["latency_ms"]["p95"] is not None]
+        p50s = sorted(v for s in r["scenarios"] if (v := _credited(s, "p50")) is not None)
+        p95s = [v for s in r["scenarios"] if (v := _credited(s, "p95")) is not None]
         engines.append({
-            "name": r["engine"], "adapter": r.get("adapter", ""),
+            "name": _column_name(r), "scale": r.get("scale"), "mode": r.get("mode"),
+            "pool_sha256": r.get("pool_sha256"), "adapter": r.get("adapter", ""),
             "passed": passed, "total": total,
             "pass_pct": 100.0 * passed / total if total else 0.0,
             "median_p50": p50s[len(p50s) // 2] if p50s else None,
@@ -56,9 +82,16 @@ def build_summary(results: list[dict]) -> dict:
             if s["id"] not in seen:
                 seen.add(s["id"])
                 scenario_ids.append(s["id"])
-    meta = results[0] if results else {}
+    # Fixture and CONF files carry no scale, mode or pool. Files that disagree must not be
+    # published under one heading, so those fields are reported as conflicts instead.
+    meta, conflicts = {}, {}
+    for field in ("scale", "mode", "pool_sha256"):
+        values = list(dict.fromkeys(e[field] for e in engines if e[field] is not None))
+        meta[field] = values[0] if len(values) == 1 else None
+        if len(values) > 1:
+            conflicts[field] = values
     return {
-        "engines": engines, "scenario_ids": scenario_ids,
+        "engines": engines, "scenario_ids": scenario_ids, "conflicts": conflicts,
         "scale": meta.get("scale"), "mode": meta.get("mode"),
         # The pool hash identifies the exact data a run used — the provenance a published
         # result must cite (see docs/CQL_BENCHMARK_SPEC.md §7).
@@ -89,6 +122,10 @@ def render_markdown(summary: dict) -> str:
             bits.append(f"pool `{summary['pool_sha256'][:16]}`")
         lines.append("_" + " · ".join(bits) + "_\n")
 
+    note = _conflict_note(summary)
+    if note:
+        lines.append(f"> ⚠️ {note}\n")
+
     lines += ["## Scorecard", "",
               "| Engine | Correct | Pass % | Median p50 | Max p95 | Total |",
               "|---|---:|---:|---:|---:|---:|"]
@@ -112,7 +149,7 @@ def render_markdown(summary: dict) -> str:
                 cells.append(conf_md.get(s["conformance"], s["conformance"]))
             else:
                 mark = "✅" if s["passed"] else "❌"
-                cells.append(f"{mark} {_fmt_ms(s['latency_ms']['p50'])}")
+                cells.append(f"{mark} {_fmt_ms(_credited(s, 'p50'))}")
         lines.append(f"| `{sid}` | " + " | ".join(cells) + " |")
     lines.append("")
     return "\n".join(lines)
@@ -172,12 +209,12 @@ def render_html(summary: dict) -> str:
             elif s.get("conformance"):
                 b = s["conformance"]
                 tds.append(f'<td class="{conf_cls.get(b, "warn")}"><span class="mk">{html.escape(b)}</span>'
-                           f'<span class="lat">{s["http_status"]}</span></td>')
+                           f'<span class="lat">{s["http_status"] or "—"}</span></td>')
             else:
                 cls = "ok" if s["passed"] else "bad"
                 mark = "✓" if s["passed"] else "✗"
                 tds.append(f'<td class="{cls}"><span class="mk">{mark}</span>'
-                           f'<span class="lat">{_fmt_ms(s["latency_ms"]["p50"])}</span></td>')
+                           f'<span class="lat">{_fmt_ms(_credited(s, "p50"))}</span></td>')
         body.append("<tr>" + "".join(tds) + "</tr>")
 
     meta = ""
@@ -188,6 +225,9 @@ def render_html(summary: dict) -> str:
         if summary.get("pool_sha256"):
             bits.append(f"pool <code>{html.escape(str(summary['pool_sha256'])[:16])}</code>")
         meta = " · ".join(bits)
+    note = _conflict_note(summary)
+    if note:
+        meta += ("<br>" if meta else "") + f"⚠️ {html.escape(note)}"
 
     return f"""<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">

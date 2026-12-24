@@ -24,6 +24,26 @@ def _canonical(value: Any) -> bytes:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()
 
 
+# Resource.meta fields a FHIR server assigns on write; they say nothing about content.
+_SERVER_META = ("versionId", "lastUpdated", "source")
+
+
+def resource_sha256(resource: dict[str, Any]) -> str:
+    """Hash a FHIR resource's content, ignoring server-assigned ``meta`` fields.
+
+    A resource read back from a server hashes the same as the resource that was written.
+    Client-supplied metadata (``profile``, ``tag``, ``security``) still counts as content.
+    """
+    doc = dict(resource)
+    if isinstance(doc.get("meta"), dict):
+        meta = {k: v for k, v in doc["meta"].items() if k not in _SERVER_META}
+        if meta:
+            doc["meta"] = meta
+        else:
+            del doc["meta"]
+    return hashlib.sha256(_canonical(doc)).hexdigest()
+
+
 def _sha256(path: Path) -> str:
     h = hashlib.sha256()
     with path.open("rb") as fh:
@@ -47,7 +67,7 @@ def build_manifest(catalog_dir: Path) -> dict[str, Any]:
             "bytes": path.stat().st_size,
             "resource_type": doc.get("resourceType"),
             "resource_id": doc.get("id"),
-            "canonical_sha256": hashlib.sha256(_canonical(doc)).hexdigest(),
+            "canonical_sha256": resource_sha256(doc),
         })
     if not files:
         raise ArtifactError(f"no artifact JSON files found in {catalog_dir}")

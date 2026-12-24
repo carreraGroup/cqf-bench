@@ -16,19 +16,22 @@ Reuses `extract_value` / `_latency_stats` (result normalization + correctness-ga
 from __future__ import annotations
 
 import json
-import hashlib
 import time
 from pathlib import Path
 
 from . import expander
-from .artifacts import validate as validate_artifacts, write_install_state
-from .loading import EngineConfig, _http
+from .artifacts import resource_sha256, validate as validate_artifacts, write_install_state
+from .loading import REQUEST_FAILURES, EngineConfig, _http, describe_failure
 from .normalization import normalize_measure_report, normalize_parameters
 from .execution_adapters import make_execution_adapter
-from .status import ERROR, FAIL, PASS, UNSUPPORTED
+from .status import ERROR, FAIL, PASS, TIMEOUT, UNSUPPORTED
 
 # statuses that mean "this engine doesn't offer per-patient Library/$evaluate"
 _UNSUPPORTED_STATUS = {404, 405, 501}
+
+# Give up on a query after this many requests in a row get no response, so a hung engine
+# costs a few timeouts per query rather than one per patient.
+MAX_CONSECUTIVE_FAILURES = 3
 
 
 def _latency_stats(samples: list[float]) -> dict:
@@ -125,11 +128,17 @@ class SyntheaExecutor:
         self.binding = [q for q in json.loads((self.catalog_dir / "querycatalog.json").read_text())["queries"]
                         if scenario_ids is None or q.get("id") in scenario_ids]
         self.artifact_manifest = validate_artifacts(self.catalog_dir)
+        self._patient_ids: list[tuple[str, str]] | None = None
+        self._prepare_failure: Exception | None = None
+        self._prepared = False
 
     # -- patient enumeration (same tiled ids the loader created) --
-    def _patients(self):
-        return expander.iter_expanded_patient_ids(
-            self.pool_dir, self.pool_manifest, self.k, self.seed, self.max_patients)
+    def _patients(self) -> list[tuple[str, str]]:
+        # Listing ids decompresses the whole pool, so do it once rather than per query.
+        if self._patient_ids is None:
+            self._patient_ids = list(expander.iter_expanded_patient_ids(
+                self.pool_dir, self.pool_manifest, self.k, self.seed, self.max_patients))
+        return self._patient_ids
 
     def _n_patients(self) -> int:
         base = self.pool_manifest["scale"]
@@ -178,11 +187,8 @@ class SyntheaExecutor:
                     actual = None
                     if 200 <= status < 300:
                         try:
-                            actual = hashlib.sha256(
-                                json.dumps(json.loads(body), sort_keys=True,
-                                           separators=(",", ":")).encode()
-                            ).hexdigest()
-                        except (TypeError, ValueError):
+                            actual = resource_sha256(json.loads(body))
+                        except (AttributeError, TypeError, ValueError):
                             actual = None
                     if actual == entry.get("canonical_sha256"):
                         action = "reused"
@@ -233,22 +239,47 @@ class SyntheaExecutor:
         timed: list[float] = []
         correct = ok = requests = engine_pop = expected_pop = 0
         errors: list[str] = []
-        probed = False
+        probed = aborted = timed_out = False
+        unanswered = 0  # consecutive requests with no response
         for tiled_id, base_id in self._patients():
             # ground-truth expected for this patient (from the tally, via its pool source)
             exp = exp_map.get(base_id)
             if _qualifies(rtype, exp):
                 expected_pop += 1  # accumulates to k · pool_pop over full tiles (composability)
 
-            status, value, dt, _normalized = self._evaluate(lib, expr, tiled_id)
+            if aborted:
+                continue  # keep counting the expected population over the full cohort
+            try:
+                status, value, dt, _normalized = self._evaluate(lib, expr, tiled_id)
+            except REQUEST_FAILURES as exc:
+                failure, message = describe_failure(exc)
+                timed_out = timed_out or failure == TIMEOUT
+                requests += 1
+                unanswered += 1
+                if len(errors) < 3:
+                    errors.append(f"{tiled_id[:8]}: {message}")
+                if progress:
+                    progress(1, qid)
+                if unanswered >= MAX_CONSECUTIVE_FAILURES:
+                    aborted = True
+                    errors.append(f"stopped after {unanswered} consecutive requests "
+                                  "without a response")
+                continue
+            unanswered = 0
             if not probed:
                 probed = True
                 if status in _UNSUPPORTED_STATUS:
                     return {"id": qid, "conformance": "unsupported", "http_status": status,
-                            "status": UNSUPPORTED, "passed": True, "description": q["description"]}
+                            "status": UNSUPPORTED, "passed": False, "description": q["description"]}
             requests += 1
             if 200 <= status < 300:
                 ok += 1
+                if value is None:  # no answer in the response; never read it as false
+                    if len(errors) < 3:
+                        errors.append(f"{tiled_id[:8]}: response has no value for {expr}")
+                    if progress:
+                        progress(1, qid)
+                    continue
                 got = _coerce(rtype, value)
                 if _qualifies(rtype, got):
                     engine_pop += 1
@@ -262,7 +293,12 @@ class SyntheaExecutor:
             if progress:
                 progress(1, qid)
         passed = correct == requests and requests > 0
-        result_status = PASS if passed else (ERROR if ok < requests else FAIL)
+        if passed:
+            result_status = PASS
+        elif timed_out:
+            result_status = TIMEOUT
+        else:
+            result_status = ERROR if ok < requests else FAIL
         return {
             "id": qid, "description": q["description"], "result_type": rtype,
             "requests": requests, "ok": ok, "correct": correct, "timed": len(timed),
@@ -276,15 +312,21 @@ class SyntheaExecutor:
     def run_measure(self, q: dict, progress=None) -> dict:
         qid, mid = q["id"], q["measure"]
         expected = self._expected_population(qid)
-        status, got, dt, normalized = self.execution_adapter.evaluate_population(
-            mid, {"periodStart": "2000-01-01", "periodEnd": "2030-12-31",
-                  "reportType": "population"}
-        )
+        try:
+            status, got, dt, normalized = self.execution_adapter.evaluate_population(
+                mid, {"periodStart": "2000-01-01", "periodEnd": "2030-12-31",
+                      "reportType": "population"}
+            )
+        except REQUEST_FAILURES as exc:
+            if progress:
+                progress(1, qid)
+            return {**self._no_response(q, exc), "mode": "measure", "requests": 1,
+                    "expected_population": expected, "patients": self._n_patients()}
         if progress:
             progress(1, qid)
         if status in _UNSUPPORTED_STATUS:
             return {"id": qid, "mode": "measure", "conformance": "unsupported",
-                    "http_status": status, "status": UNSUPPORTED, "passed": True,
+                    "http_status": status, "status": UNSUPPORTED, "passed": False,
                     "description": q["description"]}
         err = None if 200 <= status < 300 else f"HTTP {status}"
         n = self._n_patients()
@@ -301,8 +343,30 @@ class SyntheaExecutor:
             "errors": [err] if err else [],
         }
 
+    @staticmethod
+    def _no_response(q: dict, exc: Exception) -> dict:
+        failure, message = describe_failure(exc)
+        return {"id": q["id"], "description": q["description"], "requests": 0, "ok": 0,
+                "correct": 0, "passed": False, "status": failure,
+                "expected_population": None, "engine_population": None,
+                "latency_ms": _latency_stats([]), "errors": [message]}
+
+    def prepare(self) -> None:
+        """Install artifacts and list patients: setup that must stay out of query timing."""
+        if self._prepared:
+            return
+        self._prepared = True
+        self._patients()
+        try:
+            self.artifact_install_evidence = self.preload()
+        except REQUEST_FAILURES as exc:
+            self._prepare_failure = exc
+
     def run_all(self, progress=None, mode: str = "per-patient") -> list[dict]:
-        self.artifact_install_evidence = self.preload()
+        self.prepare()
+        if self._prepare_failure is not None:
+            # Unreachable engine: record it, so the other engines' results survive.
+            return [self._no_response(q, self._prepare_failure) for q in self.binding]
         if mode == "measure":
             return [self.run_measure(q, progress) for q in self.binding]
         return [self.run_query(q, progress) for q in self.binding]

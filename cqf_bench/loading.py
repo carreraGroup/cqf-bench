@@ -12,9 +12,11 @@ corpus into each engine's ingestion shape:
 from __future__ import annotations
 
 import gzip
-import hashlib
+import http.client
 import io
 import json
+import os
+import re
 import time
 import urllib.error
 import urllib.request
@@ -23,6 +25,9 @@ from pathlib import Path
 from typing import Callable, Iterator
 
 import yaml
+
+from .artifacts import resource_sha256
+from .status import ERROR, TIMEOUT
 
 ProgressCb = Callable[[int, str], None]  # (resources_done_delta, phase)
 
@@ -81,6 +86,7 @@ class EngineConfig:
     target_config: dict = field(default_factory=dict)
     validation: dict = field(default_factory=dict)
     isolation: str = "unknown"
+    snapshot: dict = field(default_factory=dict)
     capability_hints: list[str] = field(default_factory=list)
     disabled: bool = False
 
@@ -98,6 +104,7 @@ class EngineConfig:
             target_config=d.get("target_config", {}) or {},
             validation=d.get("validation", {}) or {},
             isolation=str(d.get("isolation", "unknown")),
+            snapshot=d.get("snapshot", {}) or {},
             capability_hints=list(d.get("capability_hints", []) or []),
             disabled=bool(d.get("disabled", False)),
         )
@@ -109,6 +116,18 @@ class EngineConfig:
         if self.adapter == "mercury-cqf":
             return "bulk-ndjson"
         return "bundle-rest"
+
+
+def _expand_headers(engine: EngineConfig) -> None:
+    """Replace ``${VAR}`` in header values from the environment; unset is an error."""
+    def value(match: re.Match) -> str:
+        if not os.environ.get(match[1]):
+            raise SystemExit(f"engine {engine.name}: environment variable {match[1]} is not set "
+                             "(used in headers)")
+        return os.environ[match[1]]
+
+    engine.headers = {k: re.sub(r"\$\{(\w+)\}", value, str(v))
+                      for k, v in engine.headers.items()}
 
 
 def load_engines(path: Path, only: list[str]) -> list[EngineConfig]:
@@ -123,6 +142,8 @@ def load_engines(path: Path, only: list[str]) -> list[EngineConfig]:
             raise SystemExit(f"--engine not found in {path}: {', '.join(sorted(missing))}")
     else:
         engines = [e for e in engines if not e.disabled]
+    for engine in engines:  # after filtering: an unselected engine's token is not needed
+        _expand_headers(engine)
     return engines
 
 
@@ -134,6 +155,18 @@ def _http(method: str, url: str, *, body: bytes | None = None, headers: dict, ti
             return resp.status, dict(resp.headers), resp.read()
     except urllib.error.HTTPError as e:
         return e.code, dict(e.headers or {}), e.read()
+
+
+# What `_http` raises when no HTTP response arrives (URLError and TimeoutError are OSErrors).
+REQUEST_FAILURES = (OSError, http.client.HTTPException)
+
+
+def describe_failure(exc: Exception) -> tuple[str, str]:
+    """Classify a :data:`REQUEST_FAILURES` exception as ``(TIMEOUT | ERROR, message)``."""
+    reason = getattr(exc, "reason", None)  # URLError wraps connect timeouts
+    if isinstance(exc, TimeoutError) or isinstance(reason, TimeoutError):
+        return TIMEOUT, "request timed out"
+    return ERROR, f"request failed: {reason or exc or type(exc).__name__}"
 
 
 # ---- adapters ---------------------------------------------------------------
@@ -209,6 +242,7 @@ class BulkNdjsonStreamAdapter(LoadAdapter):
         # Bound concurrent ingest jobs: enough to parallelize the server's lock-free
         # row-building across cores, but not so many that resident chunks bloat memory.
         max_inflight = max(1, int(self.cfg.load.get("max_inflight_jobs", 6)))
+        job_timeout = float(self.cfg.load.get("job_timeout_seconds", 3600))
         chunks: dict[str, _Chunk] = {}
         counts: dict[str, int] = {}
         inflight: list[tuple[str, str]] = []
@@ -216,14 +250,20 @@ class BulkNdjsonStreamAdapter(LoadAdapter):
 
         def poll_done(rtype: str, job: str) -> None:
             url = base + "/ingest-jobs/" + job
+            deadline = time.monotonic() + job_timeout
             while True:
-                _, _, resp = _http("GET", url, headers=self.cfg.headers, timeout=self.timeout)
-                st = json.loads(resp or b"{}").get("status", "")
+                code, _, resp = _http("GET", url, headers=self.cfg.headers, timeout=self.timeout)
+                if not 200 <= code < 300:  # e.g. the server restarted and lost the job
+                    raise RuntimeError(f"{rtype} ingest job {job} HTTP {code}: {resp[:200]!r}")
+                st = str(json.loads(resp or b"{}").get("status", ""))
                 progress(0, f"ingesting {rtype}")
                 if st.lower() == "completed":
                     return
-                if st.lower() == "failed":
-                    raise RuntimeError(f"{rtype} ingest job {job} failed: {resp[:200]!r}")
+                if st.lower() in ("failed", "error", "cancelled", "canceled", "aborted"):
+                    raise RuntimeError(f"{rtype} ingest job {job} {st}: {resp[:200]!r}")
+                if time.monotonic() >= deadline:
+                    raise RuntimeError(f"{rtype} ingest job {job} still {st or 'unknown'!r} "
+                                       f"after {job_timeout:.0f}s (load.job_timeout_seconds)")
                 time.sleep(0.2)
 
         def send(rtype: str, chunk: _Chunk) -> None:
@@ -350,10 +390,8 @@ class BundleRestAdapter(LoadAdapter):
             actual_hash = None
             if 200 <= status < 300:
                 try:
-                    actual_hash = hashlib.sha256(
-                        json.dumps(json.loads(body), sort_keys=True, separators=(",", ":")).encode()
-                    ).hexdigest()
-                except (TypeError, ValueError):
+                    actual_hash = resource_sha256(json.loads(body))
+                except (AttributeError, TypeError, ValueError):
                     actual_hash = None
             ok = status == 200 and actual_hash == expected_hash
             content_ok = content_ok and ok

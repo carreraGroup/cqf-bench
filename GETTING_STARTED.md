@@ -76,6 +76,8 @@ startup takes a minute or two). Stop it later with `docker compose down`.
 > Prefer not to use Compose? The equivalent direct command is:
 > ```bash
 > docker run -d --name hapi-cqf-ruler -p 8081:8080 \
+>   --user root -v cqf-bench-hapi-data:/data \
+>   -e spring.datasource.url=jdbc:h2:file:/data/h2/cqf-ruler \
 >   -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest
 > ```
 

@@ -74,7 +74,7 @@ class ProgressBoard:
     def _run(self) -> None:
         while not self._stop.is_set():
             self._render()
-            time.sleep(self._interval)
+            self._stop.wait(self._interval)  # returns at once when the board closes
 
     def _bar(self, t: _Task) -> str:
         frac = min(1.0, t.done / t.total)

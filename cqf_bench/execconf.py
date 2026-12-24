@@ -20,7 +20,7 @@ from pathlib import Path
 
 import yaml
 
-from .loading import EngineConfig, _http
+from .loading import REQUEST_FAILURES, EngineConfig, _http, describe_failure
 from .status import conformance_status
 
 
@@ -38,8 +38,15 @@ def classify_conf(status: int, expected: dict) -> str:
     return "unexpected"
 
 
-def _sub_pid(value: str, patient_id: str) -> str:
-    return value.replace("{patient_id}", patient_id)
+def _sub_pid(value, patient_id: str):
+    """Substitute ``{patient_id}`` in a string, or in every string of a payload."""
+    if isinstance(value, str):
+        return value.replace("{patient_id}", patient_id)
+    if isinstance(value, dict):
+        return {k: _sub_pid(v, patient_id) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_sub_pid(v, patient_id) for v in value]
+    return value
 
 
 class ConfRunner:
@@ -58,11 +65,19 @@ class ConfRunner:
         query = {k: _sub_pid(str(v), self.patient_id) for k, v in (conf.get("query") or {}).items()}
         if query:
             url += "?" + urllib.parse.urlencode(query)
-        payload = conf.get("payload")
+        payload = _sub_pid(conf.get("payload"), self.patient_id)
         body = json.dumps(payload).encode() if payload is not None else None
         headers = {"Content-Type": "application/fhir+json", **self.cfg.headers} if body else self.cfg.headers
-        status, _, _ = _http(conf.get("method", "GET").upper(), url, body=body,
-                             headers=headers, timeout=self.timeout)
+        try:
+            status, _, _ = _http(conf.get("method", "GET").upper(), url, body=body,
+                                 headers=headers, timeout=self.timeout)
+        except REQUEST_FAILURES as exc:
+            failure, message = describe_failure(exc)
+            if progress:
+                progress(1, conf["id"])
+            return {"id": conf["id"], "name": conf.get("name"), "http_status": None,
+                    "conformance": "fail", "status": failure, "passed": False,
+                    "errors": [message]}
         bucket = classify_conf(status, conf.get("expected_http") or {})
         if progress:
             progress(1, conf["id"])

@@ -26,3 +26,14 @@ def test_native_capabilities_use_hints_without_http():
                                    capability_hints=["cql-evaluation"]))
     assert result["status"] == "HINTED"
     assert missing(["cql-evaluation"], result) == []
+
+
+def test_fhir_discovery_cannot_rule_out_what_it_cannot_express():
+    result = {"status": "OK", "capabilities": ["fhir-r4"]}
+    assert missing(["fhir-r4", "cql-evaluation", "terminology"], result) == []
+    assert missing(["operation:evaluate"], result) == ["operation:evaluate"]
+
+
+def test_native_hints_are_a_full_declaration():
+    result = {"status": "HINTED", "capabilities": ["cql-evaluation"]}
+    assert missing(["cql-evaluation", "terminology"], result) == ["terminology"]

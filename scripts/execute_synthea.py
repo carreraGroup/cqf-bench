@@ -76,6 +76,7 @@ def main() -> int:
                                              if args.artifact_state else None))
         if args.reset_cache:
             print(f"  {engine.name}: cache reset {'ok' if ex.reset_cache() else 'unsupported'}")
+        ex.prepare()
         t0 = time.perf_counter()
         with ProgressBoard([(engine.name, board_total)]) as board:
             records = ex.run_all(progress=lambda d, ph: board.advance(engine.name, d, ph),

@@ -45,7 +45,7 @@ performance claims.
 | Fixtures | `cqf_bench/execfixtures.py`, `scripts/execute_fixtures.py` | Q10–Q19 reuse IDs and use a best-effort clear-cache/delete reset. Isolation is documented but not enforced by a target identity. |
 | Reporting | `cqf_bench/reporting.py`, `scripts/report.py` | Correctness-gated latency is retained, but the result schema predates the brief's canonical `ERROR`, `TIMEOUT`, `INVALID`, `DISPUTED` and evidence model. |
 | CLI | individual scripts | There is no packaged single `cqf-bench` command or plan/status/prepare lifecycle yet. |
-| Cloud automation | `scripts/aws/*`, `AWS_BENCHMARK_RUNBOOK.md` | Fresh load and execute are automated; prepared target reuse is not represented as a separately verifiable state. No cloud run was launched for M0. |
+| Cloud automation | `scripts/aws/*`, `AWS_BENCHMARK_RUNBOOK.md` | Fresh load and execute are automated; prepared target reuse is not represented as a separately verifiable state. No cloud run was launched for M0. These scripts were removed before the merge to `master`. |
 
 ## Measurements
 

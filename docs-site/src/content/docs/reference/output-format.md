@@ -69,12 +69,17 @@ record instead (reusing the conformance bucket the report already understands):
 ```jsonc
 {
   "id": "Q02",
-  "conformance": "unsupported",       // surfaced as UNSUPPORTED, not a failure
+  "conformance": "unsupported",       // surfaced as UNSUPPORTED, not as a wrong answer
   "http_status": 404,
-  "passed": true,
+  "status": "UNSUPPORTED",
+  "passed": false,                    // never counts toward the engine's correct total
   "description": "exists Condition gingivitis (SNOMED 66383009)"
 }
 ```
+
+A request that gets no response does not end the run. The query's `status` becomes
+`TIMEOUT` (or `ERROR` for a refused or dropped connection), and the query stops after three
+such requests in a row.
 
 ### Field notes
 
@@ -117,6 +122,9 @@ the JSON above.
 | Q02 | ✅ 21.0ms |
 | Q06 | ❌ — |
 ```
+
+Fixture, CONF and measure-mode files get their own column, such as `engine (CONF)`. If files
+differ in scale, mode or pool, the report says they are not directly comparable.
 
 When several engines are selected, each adds its own result column, placing engines
 side by side.

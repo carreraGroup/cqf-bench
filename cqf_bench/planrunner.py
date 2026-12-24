@@ -17,6 +17,10 @@ from .capabilities import missing as missing_capabilities
 from .status import UNSUPPORTED
 
 
+_EXECUTED_FIELDS = ("dataset_id", "artifact_set_id", "pool_sha256", "scale", "seed", "mode",
+                    "max_patients")
+
+
 def execute_plan(plan: dict[str, Any], engines: list[EngineConfig], *, timeout: float = 120.0,
                  core_context: dict[str, Any] | None = None,
                  capabilities: dict[str, dict] | None = None) -> dict:
@@ -38,13 +42,32 @@ def execute_plan(plan: dict[str, Any], engines: list[EngineConfig], *, timeout: 
         "schema_version": "cqf-bench-plan-results-v1",
         "plan_id": plan["plan_id"],
         "protocol": protocol,
+        # What actually ran, so a comparison can check it against the plan.
+        "executed": {"timeout_seconds": timeout, **{
+            key: (core_context or {}).get(key) for key in _EXECUTED_FIELDS}},
         "engines": [],
     }
     for engine in engines:
         trials = []
+        executors: dict[frozenset, SyntheaExecutor] = {}
+
+        def core_executor(ids: set[str]) -> SyntheaExecutor:
+            """One prepared executor per scenario set, shared by every trial."""
+            key = frozenset(ids)
+            if key not in executors:
+                executors[key] = SyntheaExecutor(
+                    engine, core_context["pool_dir"], core_context["pool_manifest"],
+                    core_context["catalog_dir"], core_context["answer_key"],
+                    scale=core_context["scale"], seed=core_context.get("seed", 0),
+                    timeout=timeout, max_patients=core_context.get("max_patients"),
+                    artifact_state=core_context.get("artifact_state", {}).get(engine.name),
+                    scenario_ids=ids,
+                )
+                executors[key].prepare()
+            return executors[key]
 
         def run_trial(trial_index: int) -> dict:
-            started = time.perf_counter()
+            elapsed = 0.0  # scenario execution only: no artifact install or fixture loading
             records: list[dict] = []
             for (suite, kind, suite_path), scenarios in grouped.items():
                 ids = {s["id"] for s in scenarios}
@@ -56,7 +79,7 @@ def execute_plan(plan: dict[str, Any], engines: list[EngineConfig], *, timeout: 
                     missing = missing_capabilities(required, discovered)
                     if missing:
                         records.append({
-                            "id": scenario["id"], "status": UNSUPPORTED, "passed": True,
+                            "id": scenario["id"], "status": UNSUPPORTED, "passed": False,
                             "reason": "missing capabilities: " + ", ".join(missing),
                             "missing_capabilities": missing,
                         })
@@ -66,28 +89,24 @@ def execute_plan(plan: dict[str, Any], engines: list[EngineConfig], *, timeout: 
                     continue
                 ids = {s["id"] for s in applicable}
                 if suite == "CONF":
-                    records.extend(ConfRunner(engine, suite_dir, timeout=timeout,
-                                              scenario_ids=ids).run_all())
+                    runner = ConfRunner(engine, suite_dir, timeout=timeout, scenario_ids=ids)
+                    started = time.perf_counter()
+                    records.extend(runner.run_all())
+                    elapsed += time.perf_counter() - started
                 elif suite == "Q" and kind == "measure-compatibility":
                     records.extend(FixtureRunner(engine, suite_dir, timeout=timeout,
                                                  scenario_ids=ids).run_all())
                 elif suite == "Q" and kind == "core-performance" and core_context:
-                    executor = SyntheaExecutor(
-                        engine, core_context["pool_dir"], core_context["pool_manifest"],
-                        core_context["catalog_dir"], core_context["answer_key"],
-                        scale=core_context["scale"], seed=core_context.get("seed", 0),
-                        timeout=timeout, max_patients=core_context.get("max_patients"),
-                        artifact_state=core_context.get("artifact_state", {}).get(engine.name),
-                        scenario_ids=ids,
-                    )
+                    executor = core_executor(ids)
                     mode = core_context.get("mode", "per-patient")
+                    started = time.perf_counter()
                     records.extend(executor.run_all(mode=mode))
+                    elapsed += time.perf_counter() - started
                 else:
                     records.extend({
                         "id": s["id"], "status": NOT_RUN, "passed": False,
                         "reason": f"no plan runner registered for suite={suite} kind={s.get('kind')}",
                     } for s in scenarios)
-            elapsed = time.perf_counter() - started
             for record in records:
                 record["trial"] = trial_index
             return {"trial": trial_index, "seconds": elapsed, "scenarios": records}

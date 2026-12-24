@@ -47,9 +47,22 @@ def discover(cfg: EngineConfig, timeout: float = 30.0) -> dict[str, Any]:
             "raw": document}
 
 
+# Only these can be read from a CapabilityStatement. Its silence about anything else
+# (``cql-evaluation``, ``terminology``...) is unknown, not evidence of absence.
+_DISCOVERABLE = ("fhir-r4", "resource:", "interaction:", "operation:")
+
+
 def missing(required: list[str], discovered: dict[str, Any] | None) -> list[str]:
-    """Return missing requirements only when discovery was successful/hinted."""
+    """Return requirements known to be missing.
+
+    Native hints are the full declaration, so any gap counts. For FHIR discovery, a
+    capability the CapabilityStatement cannot express stays applicable: the scenario runs
+    and the engine's own response decides.
+    """
     if not discovered or discovered.get("status") not in ("OK", "HINTED"):
         return []
     supported = set(discovered.get("capabilities", []))
-    return [cap for cap in required if cap not in supported]
+    gaps = [cap for cap in required if cap not in supported]
+    if discovered["status"] == "HINTED":
+        return gaps
+    return [cap for cap in gaps if cap.startswith(_DISCOVERABLE)]

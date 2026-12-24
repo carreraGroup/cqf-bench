@@ -39,3 +39,28 @@ def test_runner_classifies_and_substitutes_pid(monkeypatch):
     assert all(r["conformance"] == "success" for r in records)
     assert all(r["status"] == "PASS" for r in records)
     assert "{patient_id}" not in seen["url"]                     # substitution happened
+
+
+def test_probe_without_a_response_does_not_end_the_run(monkeypatch):
+    def fake_http(*args, **kwargs):
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr(execconf, "_http", fake_http)
+    runner = execconf.ConfRunner(EngineConfig(name="fake", base_url="http://stub"), SUITE)
+    records = runner.run_all()
+    assert len(records) == len(runner.scenarios)
+    assert all(r["status"] == "TIMEOUT" and r["passed"] is False for r in records)
+
+
+def test_patient_id_is_substituted_in_request_bodies(monkeypatch):
+    bodies = []
+
+    def fake_http(method, url, *, body=None, headers, timeout):
+        bodies.append(body or b"")
+        return (200, {}, b"{}")
+
+    monkeypatch.setattr(execconf, "_http", fake_http)
+    cfg = EngineConfig(name="fake", base_url="http://stub")
+    execconf.ConfRunner(cfg, SUITE, patient_id="PX").run_all()
+    sent = b"".join(bodies)
+    assert b"Patient/PX" in sent and b"{patient_id}" not in sent

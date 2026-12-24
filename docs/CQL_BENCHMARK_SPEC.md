@@ -334,7 +334,10 @@ For every query and every engine:
   **fail**; it **MUST NOT** be reported with timing credit.
 - An engine that returns an "unsupported"-class response (the reference implementation treats
   HTTP `404/405/501` as UNSUPPORTED) is recorded as **UNSUPPORTED** for that query/workload —
-  a distinct, reportable outcome, neither pass nor silent omission.
+  a distinct, reportable outcome, neither pass nor silent omission. It **MUST NOT** count
+  toward the engine's correct total.
+- A request that gets no response **MUST** be recorded (**TIMEOUT** or **ERROR**) rather than
+  ending the run.
 
 ### 6.4 Differential requirement
 

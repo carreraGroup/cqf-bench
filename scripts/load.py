@@ -22,7 +22,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from cqf_bench import expander, lifecycle, pools  # noqa: E402
+from cqf_bench import expander, lifecycle, pools, snapshots  # noqa: E402
 from cqf_bench.loading import load_engines, make_adapter, total_resources  # noqa: E402
 from cqf_bench.progress import ProgressBoard  # noqa: E402
 
@@ -42,6 +42,9 @@ def main() -> int:
                     help="directory for prepared-target manifests (requires --dataset-cache)")
     ap.add_argument("--reuse-prepared", action="store_true",
                     help="skip ingestion only when a matching verified target manifest exists")
+    ap.add_argument("--snapshot", action="store_true",
+                    help="restore this dataset from a saved engine snapshot, or erase the engine's "
+                         "data volume, load and save one (with --pool; needs a snapshot block)")
     ap.add_argument("--engines", type=Path, default=Path("bench/config/local.engines.yaml"),
                     help="engines YAML (default bench/config/local.engines.yaml)")
     ap.add_argument("--engine", action="append", default=[], metavar="NAME",
@@ -49,6 +52,14 @@ def main() -> int:
     ap.add_argument("--sequential", action="store_true", help="load engines one at a time")
     ap.add_argument("--timeout", type=float, default=300.0, help="per-request timeout seconds")
     args = ap.parse_args()
+
+    if args.snapshot:
+        if args.pool is None:
+            ap.error("--snapshot requires --pool")
+        if args.target_state is not None or args.reuse_prepared:
+            ap.error("--snapshot replaces --target-state and --reuse-prepared")
+        if args.dataset_cache is None:
+            args.dataset_cache = Path.home() / ".cache" / "cqf-bench" / "datasets"
 
     # Resolve the corpus source: streamed tiling from a pool, or a materialized dir.
     line_source = None
@@ -121,6 +132,12 @@ def main() -> int:
         t0 = time.perf_counter()
         try:
             adapter = make_adapter(engine, args.timeout, line_source)
+            if args.snapshot:
+                stats = snapshots.prepare(engine, adapter, corpus_dir, manifest,
+                                          lambda d, ph: board.advance(engine.name, d, ph))
+                board.finish(engine.name)
+                results[engine.name] = {"ok": True, "secs": time.perf_counter() - t0, **stats}
+                return
             target_id = None
             target_config = None
             target_dir = None
@@ -186,7 +203,8 @@ def main() -> int:
         r = results[e.name]
         if r["ok"]:
             if r.get("reused"):
-                print(f"  REUSE {e.name:24s} verified prepared target {r['target_id'][:16]}")
+                how = f"restored snapshot in {r['secs']:.1f}s," if args.snapshot else "verified"
+                print(f"  REUSE {e.name:24s} {how} prepared target {r['target_id'][:16]}")
             else:
                 rate = r.get("resources", 0) / r["secs"] if r["secs"] else 0
                 verified = (r.get("verification") or {}).get("verified", False)
