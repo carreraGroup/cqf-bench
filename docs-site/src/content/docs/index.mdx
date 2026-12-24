@@ -72,15 +72,20 @@ cp bench/config/engines.example.yaml bench/config/local.engines.yaml
 
 <TabItem label="Docker engine">
 
-The fastest path to a running CQF server is [HAPI CQF Ruler](/cqf-bench/engines/hapi-cqf-ruler/):
+The fastest path to a running CQF server is [HAPI CQF Ruler](/cqf-bench/engines/hapi-cqf-ruler/). Start it with the tracked `compose.yaml` from the repo root, then point the engine config at it:
 
 ```bash
-python scripts/manage_engines.py bootstrap \
-  --engines bench/config/local.engines.yaml \
-  --engine hapi-cqf-ruler-local
+docker compose up -d hapi-cqf-ruler
 ```
 
-Image: `alphora/cqf-ruler:latest` on port **8081**.
+Image: `alphora/cqf-ruler:latest` on port **8081**. Stop everything with `docker compose down`.
+
+Alternatively, with `docker run`:
+
+```bash
+docker run -d --name hapi-cqf-ruler -p 8081:8080 \
+  -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest
+```
 
 </TabItem>
 
@@ -90,14 +95,16 @@ Image: `alphora/cqf-ruler:latest` on port **8081**.
 scripts/bootstrap_python_env.sh --recreate
 source .venv/bin/activate
 
-python scripts/run_benchmark.py \
-  --engines bench/config/local.engines.yaml \
-  --suite bench/scenarios/tpcqf/suite.yaml \
-  --scale 100 \
-  --filter-engine hapi-cqf-ruler-local
+# Tile the shipped Synthea pool to 500 patients and stream it into the engine —
+# no data-generation step to run.
+python scripts/load.py --pool bench/pools/tiny --scale 500 \
+  --engines bench/config/local.engines.yaml --engine hapi-cqf-ruler-local
+python scripts/execute_synthea.py --pool bench/pools/tiny --scale 500 \
+  --engines bench/config/local.engines.yaml --engine hapi-cqf-ruler-local
+python scripts/report.py
 ```
 
-Reports: `results/<run_id>.json` and `results/<run_id>.md`.
+Reports: `results/<engine-name>.json`, then `results/report.html` and `results/report.md`.
 
 </TabItem>
 
@@ -136,7 +143,7 @@ Reports: `results/<run_id>.json` and `results/<run_id>.md`.
   </div>
   <div class="landing-pill">
     <strong>Engine adapters</strong>
-    <p>One scenario definition runs on HAPI Ruler, Blaze, Mercury, Firely, Smile CDR, and your BYO endpoint.</p>
+    <p>One scenario definition runs on HAPI CQF Ruler, Mercury, or other FHIR CQF servers via adapters.</p>
   </div>
   <div class="landing-pill">
     <strong>Side-by-side reports</strong>
@@ -169,7 +176,7 @@ Reports: `results/<run_id>.json` and `results/<run_id>.md`.
   <LinkCard
     title="Scenario catalog"
     href="/cqf-bench/reference/scenario-catalog/"
-    description="Every CONF and CAP scenario and what it tests."
+    description="The Synthea-native query set (Q01–Q09), the Blaze-derived correctness anchors, and the conformance probes — and what each tests."
   />
 </CardGrid>
 
@@ -180,6 +187,11 @@ Reports: `results/<run_id>.json` and `results/<run_id>.md`.
 ## Open source
 
 CQF Bench is **Apache-2.0**. Contributions welcome — scenarios, adapters, docs, and scoring improvements.
+
+The methodology is a documented open standard: the engine-neutral
+[benchmark specification](/cqf-bench/reference/specification/) lets anyone
+implement the benchmark, reproduce the numbers, and criticize the design
+independently.
 
 <CardGrid>
   <Card title="Contribute" icon="pen">

@@ -1,0 +1,15 @@
+suite_id: Q
+description: >-
+  Core performance workload over the canonical Synthea dataset. Q01-Q09 retain
+  their existing query definitions and answer-key semantics while adding an
+  executable scenario manifest for the unified planner.
+scenario_ids:
+- Q01
+- Q02
+- Q03
+- Q04
+- Q05
+- Q06
+- Q07
+- Q08
+- Q09

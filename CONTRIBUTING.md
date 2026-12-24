@@ -12,10 +12,9 @@ direct pushes to `master` should be disabled via branch protection (see below).
    ```
 3. Run the same checks as CI:
    ```bash
-   python -m pip install -e .
-   python -m compileall scripts
-   python scripts/validate_scenarios.py --suite bench/scenarios/tpcqf/suite.yaml
-   python -m unittest discover -s tests -v
+   python -m pip install -e ".[test]"
+   python -m compileall cqf_bench scripts
+   python -m pytest -q
    ```
 4. If you changed the docs site:
    ```bash
@@ -38,50 +37,52 @@ Maintainers: configure enforcement in
 
 ## Development setup
 
-Optional local Docker override:
-
-```bash
-cp docker-compose.override.yml.example docker-compose.override.yml
-```
-
 Local-only files (gitignored):
 
 - `bench/config/local.engines.yaml`
-- `docker-compose.override.yml`
 
 Environment variables for engine headers: see [`.env.example`](.env.example).
 
-## Adding a scenario (folder-based)
+## Adding a test
 
-Add a folder under `bench/scenarios/tpcqf/<SCENARIO_ID>/` with:
+There are two test families (see [docs/TEST_CATALOG.md](docs/TEST_CATALOG.md)).
 
-- `scenario.yaml`
-- `scenario.cql` (when CQL is required)
-- `expected.yaml`
-- `data.yaml` (Type 2 only)
-- `match.fsh`, `variations.fsh`, `mutator.yaml` (Type 2 only)
+**Pool-backed CQL capability (`Q01–Q09`)** — add a novel query to the query set:
+1. Add the Python predicate + a `Query(...)` entry in `cqf_bench/answerkey.py` (the independent
+   tally oracle — keep the predicate *tally-able*: membership, thresholds, simple joins).
+2. Add the matching CQL `define "Q0n"` in `cqf_bench/querycatalog.py`.
+3. Regenerate the pool's `answer-key.json` (`scripts/build_pool.py`, or re-run `answerkey.tally`),
+   then verify cross-engine (`scripts/execute_synthea.py`) — at least two engines must agree with
+   the tally.
 
-Then list the ID in `bench/scenarios/tpcqf/suite.yaml` `scenario_ids`.
+**Fixture-backed CQL capability (`Q10–Q19`)** — import an upstream evaluate-measure fixture with
+`scripts/import_blaze_fixtures.py` (pins provenance + license), then run it with
+`scripts/execute_fixtures.py` against a dedicated, empty engine. It becomes a correctness anchor
+checked against a published expected population count.
 
-Pre-generate setup payloads when useful:
+**REST conformance (`CONF###`)** — folder-based. Add `bench/scenarios/tpcqf/<CONF_ID>/scenario.yaml`:
 
-```bash
-scripts/generate_scenario_data.py \
-  --suite bench/scenarios/tpcqf/suite.yaml \
-  --out data/generated/scenario_payloads \
-  --scale 1000 \
-  --phase setup
+```yaml
+id: CONF0XX
+name: <intent>
+method: GET
+path: /<endpoint>
+expected_http:
+  success: [200, 201]
+  unsupported: [422]
+  warning: [400, 404, 405]
+  fail: [500, 501]
 ```
 
-Then set `input_bundle_path` or `input_bundle_dir` in scenario `data.yaml`.
+Then list the ID in `bench/scenarios/tpcqf/suite.yaml` and run `scripts/execute_conf.py`.
 
 ## Style expectations
 
 - Keep scenario IDs stable and deterministic.
-- Prefer explicit `expected_http` and golden validators in `expected.yaml`.
-- Keep setup data deterministic and selectivity-driven where relevant.
-- Use `match.fsh` / `variations.fsh` as templates; use `mutator.yaml` for mix,
-  linked resources, and `fixed_templates` when the scenario needs them.
+- CAP correctness is a hard gate: a wrong count/boolean/list-length must FAIL,
+  never pass with timing credit. Keep the per-archetype expected answers exact.
+- Keep CONF `expected_http` buckets explicit (`success` / `unsupported` /
+  `warning` / `fail`).
 
 ## Documentation
 

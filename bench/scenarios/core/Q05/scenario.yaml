@@ -1,0 +1,9 @@
+id: Q05
+suite: Q
+kind: core-performance
+name: Dental value-set count
+version: 1
+catalog: {source: generated, query_id: Q05}
+execution: {modes: [patient, population], operation_patient: Library/$evaluate, operation_population: Measure/$evaluate-measure}
+required_capabilities: [fhir-r4, cql-evaluation, terminology]
+expected: {source: answer-key.json, comparison: exact-per-patient-and-population}

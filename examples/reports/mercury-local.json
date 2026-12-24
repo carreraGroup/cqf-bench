@@ -1,0 +1,162 @@
+{
+  "_comment": "Illustrative sample only - not a real benchmark run, not official results for any engine. Hand-authored to show the report shape.",
+  "engine": "mercury-local",
+  "adapter": "mercury-cqf",
+  "base_url": "http://localhost:8080",
+  "rules_hash": "sample0000illustrative",
+  "scale": 100,
+  "patients": 100,
+  "select": "all",
+  "seconds": 4.2,
+  "scenarios": [
+    {
+      "id": "CAP01-P",
+      "delivery": "P",
+      "band": null,
+      "requests": 100,
+      "ok": 100,
+      "correct": 100,
+      "passed": true,
+      "latency_ms": {
+        "p50": 11.0,
+        "p95": 15.399999999999999,
+        "max": 24.200000000000003,
+        "mean": 12.100000000000001
+      },
+      "errors": []
+    },
+    {
+      "id": "CAP02-H-P",
+      "delivery": "P",
+      "band": "H",
+      "requests": 100,
+      "ok": 100,
+      "correct": 100,
+      "passed": true,
+      "latency_ms": {
+        "p50": 12.100000000000001,
+        "p95": 16.94,
+        "max": 26.620000000000005,
+        "mean": 13.310000000000002
+      },
+      "errors": []
+    },
+    {
+      "id": "CAP04-M-P",
+      "delivery": "P",
+      "band": "M",
+      "requests": 100,
+      "ok": 100,
+      "correct": 100,
+      "passed": true,
+      "latency_ms": {
+        "p50": 17.6,
+        "p95": 24.64,
+        "max": 38.720000000000006,
+        "mean": 19.360000000000003
+      },
+      "errors": []
+    },
+    {
+      "id": "CAP06-P",
+      "delivery": "P",
+      "band": null,
+      "requests": 100,
+      "ok": 100,
+      "correct": 100,
+      "passed": true,
+      "latency_ms": {
+        "p50": 14.3,
+        "p95": 20.02,
+        "max": 31.460000000000004,
+        "mean": 15.730000000000002
+      },
+      "errors": []
+    },
+    {
+      "id": "CAP10-P",
+      "delivery": "P",
+      "band": null,
+      "requests": 100,
+      "ok": 100,
+      "correct": 100,
+      "passed": true,
+      "latency_ms": {
+        "p50": 13.2,
+        "p95": 18.479999999999997,
+        "max": 29.04,
+        "mean": 14.52
+      },
+      "errors": []
+    },
+    {
+      "id": "CAP01-I",
+      "delivery": "I",
+      "band": null,
+      "requests": 100,
+      "ok": 100,
+      "correct": 100,
+      "passed": true,
+      "latency_ms": {
+        "p50": 16.5,
+        "p95": 23.099999999999998,
+        "max": 36.300000000000004,
+        "mean": 18.150000000000002
+      },
+      "errors": []
+    },
+    {
+      "id": "CONF001",
+      "type": "conformance",
+      "method": "GET",
+      "path": "/metadata",
+      "http_status": 200,
+      "conformance": "success",
+      "passed": true,
+      "requests": 1,
+      "latency_ms": {
+        "p50": 9.0,
+        "p95": 9.0,
+        "max": 9.0,
+        "mean": 9.0
+      },
+      "errors": []
+    },
+    {
+      "id": "CONF010",
+      "type": "conformance",
+      "method": "GET",
+      "path": "/Library/$evaluate",
+      "http_status": 404,
+      "conformance": "warning",
+      "passed": false,
+      "requests": 1,
+      "latency_ms": {
+        "p50": 9.0,
+        "p95": 9.0,
+        "max": 9.0,
+        "mean": 9.0
+      },
+      "errors": [
+        "HTTP 404 (warning)"
+      ]
+    },
+    {
+      "id": "CONF020",
+      "type": "conformance",
+      "method": "GET",
+      "path": "/Measure/$evaluate-measure",
+      "http_status": 422,
+      "conformance": "unsupported",
+      "passed": true,
+      "requests": 1,
+      "latency_ms": {
+        "p50": 9.0,
+        "p95": 9.0,
+        "max": 9.0,
+        "mean": 9.0
+      },
+      "errors": []
+    }
+  ]
+}

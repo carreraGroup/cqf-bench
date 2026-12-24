@@ -1,61 +1,189 @@
 ---
 title: Scenario Catalog
-description: Every CQF Bench scenario and what it is intended to test — spec conformance checks and engine stress probes.
+description: The Q## query set — pool-backed and fixture-backed — and the conformance probes, and what each one is intended to test.
 ---
 
-This is the exhaustive list of scenarios in the reference **TPCQF** suite, with
-what each one is intended to test. Scenarios fall into two intents:
+CQF Bench runs two families of check. The `Q##` query set is a single namespace with
+two execution styles, each with its own execute script; `CONF###` is separate.
 
-- **Conformance (`CONF###`) — CQF specification capabilities.** Does the engine
-  implement a given CQF / Clinical Reasoning operation, over a given verb and
-  addressing form (type-level vs. instance-level), and return a CQF-conformant
-  status code? These are untimed PASS / UNSUPPORTED / WARNING / FAIL checks.
-- **Capability + Performance (`CAP###`) — engine stress probes.** Each one
-  isolates a single CQL construct and exercises it against deterministically
-  generated data, to see whether the engine evaluates it *correctly* and *how
-  hard it has to work* as data scales. Timed only on correct responses.
+- **Pool-backed queries (`Q01`–`Q09`) — capability + performance.** Each query is a
+  single CQL construct evaluated over the realistic
+  [Synthea pool](/cqf-bench/concepts/synthea-corpus/), checked against an
+  independent **tally** answer key and cross-checked across engines. Timed only on
+  correct responses. Run by `execute_synthea.py`.
+- **Fixture-backed queries (`Q10`–`Q19`) — correctness against a published oracle.**
+  Ten self-contained fixtures — each a FHIR transaction bundle plus its own CQL —
+  checked against a published expected population count. They bring their own data,
+  so they run against a fresh, empty engine rather than the pool. Run by
+  `execute_fixtures.py`.
+- **Conformance (`CONF###`) — CQF REST framework capabilities.** Does the engine
+  implement a given CQF / Clinical Reasoning REST operation, over a given verb and
+  addressing form (type-level vs. instance-level), and return a conformant status
+  code? This tests the REST framework, **not** CQL capability. Untimed PASS /
+  UNSUPPORTED / WARNING / FAIL checks. Folder-based; run by `execute_conf.py`.
 
-For the scoring rules behind these, see [Test Cases](/cqf-bench/concepts/test-cases/),
+The engine-neutral definition of the query set and these families is the
+[CQL Benchmark Specification](/cqf-bench/reference/specification/) (the normative
+spec). For the scoring rules, see [Test Cases](/cqf-bench/concepts/test-cases/),
 [Golden Validation](/cqf-bench/concepts/golden-validation/), and
-[Results](/cqf-bench/concepts/results/). The editable source of truth for
-intent and audit status is `catalog.md` in the repository root.
+[Results](/cqf-bench/concepts/results/).
 
-## Reading this catalog
+## Pool-backed queries (`Q01`–`Q09`)
 
-- **Variants.** Each capability scenario ships as two variants that share
-  identical CQL but differ in how data reaches the engine:
-  `-P` (**Preload** — data loaded into the server as resident data, with an
-  optional restart before timed execution) and `-I` (**Inline** — data sent in
-  the request payload as a bundle). Comparing `-P` vs. `-I` for the same logic
-  shows how an engine's resident-data path compares to its inline-data path.
-- **Selectivity.** Capability scenarios target a selectivity of `0.2`, so where a
-  filter applies, roughly 20% of generated resources match. This keeps result
-  counts predictable so correctness can be asserted. Unfiltered scenarios (count
-  / return all) still run over the full generated set.
-- **Fixtures.** Data is generated from each scenario's `match.fsh` /
-  `variations.fsh` templates and `mutator.yaml`, producing `Condition` resources
-  (matching and non-matching) plus linked `Observation` resources and a standard
-  `Patient` and `ValueSet`. A few scenarios add a **local `mutator.yaml`** or
-  **`fixed_templates`** so the data matches what the CQL is meant to stress.
-- **Golden validation.** Each `CAP###` row asserts the **expected answer** in
-  `expected.yaml` (counts, booleans, list length, sort order). HTTP `200` with a
-  wrong answer is **FAIL** / incorrect result — not timed. See
-  [Golden Validation](/cqf-bench/concepts/golden-validation/).
+The pool-backed query set lives in
+[`cqf_bench/answerkey.py`](https://github.com/carreraGroup/cqf-bench/blob/master/cqf_bench/answerkey.py)
+(the Python tally oracle) and its executable CQL twin in
+[`cqf_bench/querycatalog.py`](https://github.com/carreraGroup/cqf-bench/blob/master/cqf_bench/querycatalog.py)
+(one `Library` named `BenchSynthea`, whose `define`s are named `Q01`…`Q09`, plus a
+`Q05Pop` boolean wrapper so the count query can drive a cohort measure). Every query
+is written against **real Synthea codes** at **measured selectivity**, and the CQL
+mirrors the Python predicate exactly so engine results can be checked against the
+tally (and each other).
+
+CQL runs in **`context Patient`**, so each result is per patient. The tally records,
+per query, both `per_patient` (`{patient id → value}`) and a `population_count`
+(qualifying patients) that composes K× at scale.
+
+| ID | Shape | Code / predicate | Selectivity | Result |
+|---|---|---|--:|---|
+| `Q01` | simple code | `exists` Observation pain score (LOINC `72514-3`) | ~100% | boolean |
+| `Q02` | simple code | `exists` Condition gingivitis (SNOMED `66383009`) | ~78% | boolean |
+| `Q03` | simple code | `exists` Condition obesity BMI30+ (SNOMED `162864005`) | ~44% | boolean |
+| `Q04` | value threshold | `exists` body weight (LOINC `29463-7`) `> 100 kg` | ~8% | boolean |
+| `Q05` | value-set count | `Count` of Conditions in `VS_Dental` | n/a | count |
+| `Q06` | reference semi-join | `exists` Procedure whose `reasonReference` resolves to a `VS_Dental` Condition | — | boolean |
+| `Q07` | reference anti-join | `exists` `VS_Dental` Condition **not** referenced by any Procedure | — | boolean |
+| `Q08` | compound predicate | `exists` body weight `> 50 kg` **and** `status = 'final'` | — | boolean |
+| `Q09` | aggregate threshold | patient has **≥ 30** Conditions | — | boolean |
+
+The selectivity figures are **measured** on the `tiny` pool, not curated — they
+span a continuous spectrum and reproduce comparison design points (the pain code at
+~100%; the body-weight threshold near the median). The set deliberately spans
+distinct CQL shapes — simple coded existence, a numeric value threshold, a
+value-set count, reference semi- and anti-joins, a compound predicate, and an
+aggregate threshold — while keeping every predicate **tally-able** so the oracle
+stays trustworthy. **Q07–Q09 are novel operators** beyond the fixture-backed set:
+the anti-join, the compound predicate, and the aggregate-count threshold exercise
+CQL shapes the upstream fixtures do not.
+
+### The `BenchSynthea` CQL
+
+```cql
+library BenchSynthea version '1.0.0'
+using FHIR version '4.0.1'
+include FHIRHelpers version '4.0.1' called FHIRHelpers
+
+codesystem loinc: 'http://loinc.org'
+codesystem snomed: 'http://snomed.info/sct'
+valueset "VS_Dental": 'http://cqf-bench/fhir/ValueSet/vs-dental'
+
+context Patient
+
+define "Q01": exists [Observation: Code '72514-3' from loinc]
+define "Q02": exists [Condition: Code '66383009' from snomed]
+define "Q03": exists [Condition: Code '162864005' from snomed]
+define "Q04":
+  exists ([Observation: Code '29463-7' from loinc] O where (O.value as Quantity).value > 100)
+define "Q05": Count([Condition: "VS_Dental"])
+define "Q06":
+  exists (
+    [Procedure] P
+      with [Condition: "VS_Dental"] C
+        such that exists (P.reasonReference R where EndsWith(R.reference, C.id))
+  )
+define "Q07":
+  exists (
+    [Condition: "VS_Dental"] C
+      without [Procedure] P
+        such that exists (P.reasonReference R where EndsWith(R.reference, C.id))
+  )
+define "Q08":
+  exists ([Observation: Code '29463-7' from loinc] O
+          where (O.value as Quantity).value > 50 and O.status = 'final')
+define "Q09": Count([Condition]) >= 30
+// Boolean population wrapper for the count query (a patient is in the population
+// iff the count is > 0), so Q05 can drive a cohort $evaluate-measure.
+define "Q05Pop": exists [Condition: "VS_Dental"]
+```
+
+`execute_synthea.py` preloads the `Library` + `ValueSet`, then evaluates each
+`define` per patient via `Library/$evaluate`. See
+[CLI Reference](/cqf-bench/reference/cli/#execute_syntheapy).
+
+### Scoring
+
+- **PASS** requires an HTTP success **and** agreement with the tally on **every**
+  exercised patient (per query). A `200` with a wrong value for any patient is
+  **FAIL** — and no latency is recorded.
+- **Differential:** with ≥2 engines run, all agreeing with the tally therefore agree
+  with each other. Disagreements are pinned findings, not silent passes.
+- **Capability probe:** an engine that does not offer per-patient `Library/$evaluate`
+  surfaces as `UNSUPPORTED` (reusing the conformance bucket) — informative, not a
+  failure.
+
+---
+
+## Fixture-backed queries (`Q10`–`Q19`)
+
+`Q10`–`Q19` anchor CQF Bench to an independent, published oracle. Each is a
+self-contained fixture — a FHIR transaction bundle plus its own CQL — living under
+`bench/scenarios/blaze-derived/`, carrying full **provenance** (repository,
+revision, source file paths, license) and a **published expected population count**.
+
+These fixtures were originally leveraged from the
+[Blaze](https://github.com/samply/blaze) project's `$evaluate-measure`
+integration-test fixtures, imported with `scripts/import_blaze_fixtures.py`. Our
+thanks go to the Blaze maintainers: publishing a careful, well-documented test suite
+openly is what makes this kind of external anchoring possible at all, and CQF Bench
+is better for it.
+
+Each anchor `POST`s `/Measure/{id}/$evaluate-measure` with `reportType=population`
+and checks that the engine's first population count equals the published number.
+Because the expected answer comes from a different, independently maintained engine,
+agreement is **strong external evidence** — not a self-consistency check.
+
+The fixtures reuse ids (`Patient/0`, `Measure/0`), so each needs fresh engine state.
+Run them against a **dedicated, empty engine** — never one loaded with a pool:
+
+```bash
+python scripts/execute_fixtures.py --engines bench/config/local.engines.yaml
+```
+
+Each fixture declares the CQL features it exercises. Across the ten:
+
+| ID | Anchor | Features |
+|---|---|---|
+| `Q10` | Primitive gender and data-absent-reason extension | primitive-elements, extensions, null-semantics |
+| `Q11` | Specimen context and BMI quantity | specimen-context, quantity, resource-retrieve |
+| `Q12` | Procedure to Condition relationship join | with-clause, reference-join |
+| `Q13` | Incompatible quantity handling | quantity, ucum, incompatible-units, null-semantics |
+| `Q14` | Diagnosis and encounter temporal relationship | temporal, interval |
+| `Q15` | Choice date extraction and between | choice-types, date, between, temporal |
+| `Q16` | Sort with missing onset values | sort, missing-data, choice-types, stratifier |
+| `Q17` | Observation components and typed quantities | observation-component, ofType, quantity, ucum |
+| `Q18` | Primitive code membership in a ValueSet | valueset, membership, primitive-code |
+| `Q19` | Encounter interval during measurement period | encounter, interval, during, measurement-period |
+
+New anchors are added by importing more upstream fixtures rather than by authoring
+answers by hand, keeping the oracle external.
 
 ---
 
 ## Conformance scenarios (`CONF###`)
 
-These verify the engine's CQF REST surface. For each operation, CQF Bench checks
-the verbs and addressing forms the IG defines — type-level (`/Resource/$op`) and
-instance-level (`/Resource/{id}/$op`), via `GET` and/or `POST`. A `PASS` means the
-endpoint is reachable and returns a conformant status; `422` is reported as
-`UNSUPPORTED` (the engine doesn't implement that operation), other `4xx` as
-`WARNING`, and `5xx`/timeout as `FAIL`.
+These verify the engine's CQF REST framework — whether it implements the operations,
+**not** whether its CQL is correct. Each probe issues a single request and classifies
+the HTTP status, with no CQL evaluation and no expected answer. For each operation, CQF Bench checks the verbs and addressing forms the IG
+defines — type-level (`/Resource/$op`) and instance-level (`/Resource/{id}/$op`), via
+`GET` and/or `POST`. A `PASS` means the endpoint is reachable and returns a conformant
+status; `422` is reported as `UNSUPPORTED`, other `4xx` as `WARNING`, and
+`5xx`/timeout as `FAIL`.
 
-**Correctness:** CONF scenarios do not use golden result validators — they only
-check HTTP class. Where `$evaluate` is called, CQL is the trivial
-`ConformanceTrue` define so the probe stays wire-focused.
+**Folder schema.** Each CONF probe lives under
+`bench/scenarios/tpcqf/<CONF_ID>/scenario.yaml` and issues a single request. The
+schema is minimal: `id`, `name`, `method`, `path`, an optional `query`, an optional
+`payload`, and an `expected_http` map bucketing status codes into `success`,
+`unsupported`, `warning`, and `fail`. The suite's `suite.yaml` lists only CONF ids.
 
 ### System operations
 
@@ -130,259 +258,3 @@ definition with its dependencies.
 | CONF061 | `/ActivityDefinition/$apply` | POST | Type-level apply via POST. |
 | CONF062 | `/ActivityDefinition/{id}/$apply` | GET | Instance-level apply via GET. |
 | CONF063 | `/ActivityDefinition/{id}/$apply` | POST | Instance-level apply via POST. |
-
----
-
-## Capability + performance scenarios (`CAP###`)
-
-Each scenario below isolates one CQL construct. The point is not breadth of CQL
-in a single query but a clean, comparable probe: change one thing, measure
-correctness and cost. Each runs as `-P` (preload) and `-I` (inline).
-
-Unless noted, the default mutator generates **40** `Condition` rows per patient
-(**8** match / **32** nomatch at selectivity `0.2`), with **final** observations
-on match rows and **cancelled** observations on nomatch rows.
-
-### CAP001 — Count retrieve all of one resource
-
-```cql
-define "CountAllCondition":
-  Count([Condition] C)
-```
-
-**Tests:** an unfiltered retrieve of every resource of a type, then an aggregate
-`Count`. **Why it's hard / what it stresses:** this is the floor for retrieve
-cost — the engine must materialize and model-map every `Condition`. Latency here
-tracks raw retrieve-and-count throughput as data scales, with no filtering to
-amortize. Use it as the baseline the filtered scenarios are compared against.
-
-**Golden validation:** `tokenized_numeric_equals` with expression `total_count` →
-**40** per patient (`valueInteger` on the count parameter).
-
-### CAP002 — Retrieve based on valueset
-
-```cql
-define "CountValueSetRetrieve":
-  Count([Condition: "Bench Condition ValueSet"] C)
-```
-
-**Tests:** a terminology-filtered retrieve, with valueset membership expressed
-inside the retrieve (`[Condition: "…ValueSet"]`). **Why it's hard:** the engine
-must resolve and expand the valueset and apply code membership during retrieval.
-It probes terminology resolution and whether the engine can push the filter into
-the retrieve rather than fetching everything first.
-
-**Golden validation:** `round(total_count * selectivity)` → **8** per patient
-(same expected count as CAP003).
-
-### CAP003 — Valueset retrieve plus valueset predicate
-
-```cql
-define "CountValueSetWhere":
-  Count([Condition] R where R.code in "Bench Condition ValueSet")
-```
-
-**Tests:** the *same logical result* as CAP002, but written as a post-retrieve
-`where … in "ValueSet"` predicate instead of a typed retrieve. **Why it's hard:**
-it reveals optimization differences — a naive engine retrieves all conditions and
-filters in memory, while an optimizing engine recognizes the predicate is
-equivalent to a filtered retrieve. **Comparing CAP002 vs. CAP003** on the same
-engine is the interesting signal.
-
-**Golden validation:** same as CAP002 — **8** via `round(total_count * selectivity)`.
-Comparing CAP002 vs. CAP003 latency on the same engine is only meaningful when
-both pass this check.
-
-### CAP004 — Resource return projection
-
-```cql
-define "ReturnConditionIds":
-  [Condition] R return R.id.value
-```
-
-**Tests:** a `return` projection that materializes a value per resource rather
-than aggregating. **Why it's hard:** unlike the `Count` scenarios, the engine must
-build and serialize a full result list. It stresses result-set materialization
-and response serialization, and shows how response size affects latency.
-
-**Golden validation:** `min_items` on the `ReturnConditionIds` parameter's `part`
-array — at least **40** elements (one id per condition, unfiltered retrieve).
-
-### CAP005 — Tuple populated from another define
-
-```cql
-define "BaseConditions":
-  [Condition] C where C.code in "Bench Condition ValueSet"
-
-define "TupleFromBase":
-  Count(
-    "BaseConditions" C
-      return { id: Coalesce(C.id, ''), code: Coalesce(C.code.coding[0].code, '') }
-  )
-```
-
-**Tests:** one define consuming another define's result, plus tuple construction
-with `Coalesce` and nested path navigation (`code.coding[0].code`). **Why it's
-hard:** it exercises the define dependency graph (does the engine evaluate and
-reuse `BaseConditions` cleanly?) together with structured-value construction and
-null-safe accessors.
-
-**Golden validation:** `round(total_count * selectivity)` → **8** (only
-valueset-matching conditions from `BaseConditions`).
-
-### CAP006 — Retrieve with `with`-clause join
-
-```cql
-define "CountWithJoin":
-  Count(
-    [Condition] C
-      with [Observation] O
-        such that O.subject.reference.value = 'Patient/' + Patient.id.value
-          and O.code ~ C.code
-  )
-```
-
-**Tests:** a correlated semi-join between `Condition` and `Observation` on subject
-and code equivalence (`~`). **Why it's hard:** without optimization the cost is
-roughly |Condition| × |Observation| per patient. It probes join evaluation
-strategy and code-equivalence semantics, and is where engines with naive nested
-iteration show their cost most clearly.
-
-**Fixture design:** scenario-local `mutator.yaml` links **only** `ConditionMatch`
-to `ObservationFinal`. Nomatch conditions have **no** related observation, so the
-semi-join cannot spuriously match via a cancelled obs on a nomatch code.
-
-**Golden validation:** `round(total_count * selectivity)` → **8** (only the eight
-match rows satisfy `with [Observation] … and O.code ~ C.code`).
-
-### CAP007 — Retrieve with `without`-clause join
-
-```cql
-define "CountWithoutJoin":
-  Count(
-    [Condition] C
-      without [Observation] O
-        such that O.subject.reference.value = 'Patient/' + Patient.id.value
-          and O.status.value = 'cancelled'
-          and O.code ~ C.code
-  )
-```
-
-**Tests:** an anti-join — conditions with **no** matching cancelled observation.
-**Why it's hard:** negation is harder to optimize than the semi-join in CAP006;
-the engine must prove absence across the correlated set rather than stop at the
-first match. Comparing CAP006 vs. CAP007 isolates semi-join vs. anti-join cost.
-
-**Fixture design:** default mutator — nomatch rows include a **cancelled**
-observation correlated on code, so they are excluded by `without … status =
-'cancelled'`.
-
-**Golden validation:** `round(total_count * selectivity)` → **8** (conditions with
-no matching cancelled observation).
-
-### CAP008 — Query with sort
-
-```cql
-define "SortedConditionIds":
-  [Condition] C
-    sort by id.value
-```
-
-**Tests:** a retrieve followed by `sort by` on a discriminating key (`id.value`),
-not a field that is identical on every row. **Why it's hard:** it exercises the
-engine's sort path and stable-ordering behavior over a result list — separate
-machinery from filtering and aggregation, and a common source of cost on large
-result sets.
-
-**Golden validation:**
-
-- `min_items` on `SortedConditionIds` `part` — **40** ids.
-- `response_regex` on the raw body — match ids (`…-m-…`) appear before nomatch ids
-  (`…-n-…`) in serialized output, proving sort order is not arbitrary.
-
-### CAP009 — Complex predicate with function calls
-
-```cql
-define function "ComplexMatch"(C Condition):
-  C.recordedDate is not null
-    and StartsWith(ToString(C.recordedDate), '2024')
-    and exists(C.clinicalStatus.coding CS where CS.code = 'active')
-    and Length(Coalesce(C.id, '')) > 5
-    and C.code in "Bench Condition ValueSet"
-
-define "ComplexPredicateCount":
-  Count([Condition] C where "ComplexMatch"(C))
-```
-
-**Tests:** a user-defined function invoked per row inside a `where`, combining
-null checks, string/temporal handling (`ToString`, `StartsWith`), a nested
-`exists`, `Length`/`Coalesce`, and valueset membership. **Why it's hard:** it
-stresses per-row function-call overhead and breadth of the engine's function
-library all at once — the most computationally demanding predicate in the suite.
-
-**Golden validation:** `round(total_count * selectivity)` → **8** at default
-selectivity `0.2`.
-
-### CAP010 — Many returned results with `exists`
-
-```cql
-define "ExistsManyResults":
-  exists([Condition] C where C.code in "Bench Condition ValueSet")
-```
-
-**Tests:** existence over a large filtered set. **Why it's hard:** the correct,
-efficient behavior is to short-circuit at the first match; a naive engine
-materializes the whole filtered set before answering. With many matches present,
-this scenario distinguishes engines that short-circuit `exists` from those that
-don't.
-
-**Selectivity:** `selectivity: 0.5` on `scenario.yaml` (overrides the suite
-default `0.2`) so **half** of generated conditions match the valueset — a denser
-positive set for `exists` without changing the CQL.
-
-**Golden validation:** `value_type_and_equals` — `valueBoolean: true` on the
-`exists` result (any matching parameter node).
-
-### CAP011 — `let` expression
-
-```cql
-define "LetCount":
-  Count(
-    [Condition] C
-      let CId: C.id
-      where CId is not null
-  )
-```
-
-**Tests:** a `let` binding scoped inside a query, followed by a null filter and
-count. **Why it's hard:** it exercises query-scoped variable binding and
-evaluation order — a correctness probe for `let` handling more than a heavy
-performance load.
-
-**Fixture design:** `fixed_templates` adds **two** extra `ConditionMissingId`
-instances (no `id` field) on top of the usual 40 generated conditions.
-
-**Golden validation:** `tokenized_numeric_equals` with expression
-`total_count - null_id_count` → **38** per patient (`null_id_count` is **2** from
-the harness context).
-
----
-
-## Coverage at a glance
-
-| Construct | Scenario | Compare against |
-| --- | --- | --- |
-| Unfiltered retrieve + count | CAP001 | Baseline for all others |
-| Valueset retrieve | CAP002 | CAP003 (predicate form) |
-| Valueset predicate | CAP003 | CAP002 (retrieve form) |
-| Return projection | CAP004 | CAP001 (count vs. materialize) |
-| Define-to-define + tuples | CAP005 | — |
-| Semi-join (`with`) | CAP006 | CAP007 (anti-join) |
-| Anti-join (`without`) | CAP007 | CAP006 (semi-join) |
-| Sort | CAP008 | — |
-| Complex predicate + functions | CAP009 | — |
-| `exists` short-circuit | CAP010 | CAP002 (count vs. exists) |
-| `let` binding | CAP011 | — |
-
-Each row runs as both preload (`-P`) and inline (`-I`); compare the two variants
-to see how an engine's resident-data path compares to its inline-data path.

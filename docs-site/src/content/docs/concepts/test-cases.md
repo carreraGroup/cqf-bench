@@ -1,65 +1,148 @@
 ---
 title: Test Cases
-description: The two scenario classes — conformance and capability+performance — and how each is defined and scored.
+description: The two check families — the Q## query set with its pool-backed and fixture-backed styles, and the conformance probes — and how each is defined and scored.
 ---
 
-A **test case** (scenario) is a single check. Each scenario lives in its own
-folder and is one of two classes.
+A **test case** is a single check. CQF Bench runs two families: the `Q##` query
+set and the `CONF###` conformance probes.
+
+The `Q##` namespace is one family with two execution styles. `Q01`–`Q09` are
+**pool-backed**: they run over the shipped Synthea pool and are checked against
+the Python tally oracle plus a ≥2-engine differential. `Q10`–`Q19` are
+**fixture-backed**: each is a self-contained FHIR transaction bundle with its own
+CQL, checked against a published expected population count.
 
 :::tip
-For the full, scenario-by-scenario list of what every check is intended to test —
-all `CONF###` spec-conformance checks and all `CAP###` engine stress probes — see
-the [Scenario Catalog](/cqf-bench/reference/scenario-catalog/).
+For the full, check-by-check list — every `Q##` query and every `CONF###`
+spec-conformance probe — see the
+[Scenario Catalog](/cqf-bench/reference/scenario-catalog/).
 :::
 
-## Type 1 — Conformance (`CONF###`)
+## Pool-backed queries (`Q01`–`Q09`)
+
+**Purpose:** data-backed CQL capability and performance over realistic data. Does
+the CQL produce the correct result per patient, and how fast?
+
+**Where defined:** in code — the tally oracle in
+[`cqf_bench/answerkey.py`](https://github.com/carreraGroup/cqf-bench/blob/master/cqf_bench/answerkey.py)
+and its executable CQL twin in
+[`cqf_bench/querycatalog.py`](https://github.com/carreraGroup/cqf-bench/blob/master/cqf_bench/querycatalog.py)
+(one `Library` named `BenchSynthea`, defines `Q01`…`Q09` plus a `Q05Pop` wrapper).
+Each query is written against **real Synthea codes** at **measured selectivity**, and
+the CQL mirrors the Python predicate exactly.
+
+**How it runs:** `execute_synthea.py` preloads the `ValueSet`s, `Library`, and
+`Measure` resources, then evaluates each `define` **per patient** via
+`GET /Library/{lib}/$evaluate?subject=…`, addressing the exact tiled patients the
+loader created. A population mode (`--mode measure`) instead runs
+`POST /Measure/{id}/$evaluate-measure?…reportType=population` over the whole cohort.
+
+**Scoring (differential against the tally):**
+
+- `PASS` — an HTTP success **and** the engine's value matches the tally for **every**
+  exercised patient.
+- `FAIL` — an error status, or a correctness mismatch for any patient (a wrong
+  boolean or count, even when HTTP is `200`).
+- `UNSUPPORTED` — the engine does not offer per-patient `Library/$evaluate`; a
+  capability finding, not a failure (it reuses the conformance bucket the report
+  already understands).
+
+With ≥2 engines run, all agreeing with the tally therefore agree with each other —
+so a disagreement is a real defect, not spec ambiguity. See
+[Golden Validation](/cqf-bench/concepts/golden-validation/).
+
+**Timing:** recorded **only** for correct requests. A fast wrong answer never
+receives a latency number.
+
+The nine queries span distinct CQL shapes — simple coded existence (`Q01`–`Q03`), a
+numeric value threshold (`Q04`), a value-set count (`Q05`), an intra-patient reference
+semi-join (`Q06`), an anti-join (`Q07`), a compound predicate (`Q08`), and an aggregate
+threshold (`Q09`) — while keeping every predicate **tally-able** so the oracle stays
+trustworthy. `Q07`–`Q09` are novel operators beyond the fixture-backed set. The answer key carries
+a composable `population_count` for each, so the same queries run whole-cohort under
+`--mode measure` (`Measure/$evaluate-measure`, Blaze-comparable) as well as per patient.
+
+## Fixture-backed queries (`Q10`–`Q19`)
+
+**Purpose:** cross-engine correctness anchors, so results can be checked against a
+published ground truth from outside CQF Bench.
+
+These ten queries were originally derived from the
+[Blaze](https://github.com/samply/blaze) project's `$evaluate-measure`
+integration-test suite — with thanks to the Blaze maintainers for making them
+available. Because the expected counts come from an independent, separately
+maintained engine, agreement is strong **external evidence** rather than
+self-consistency.
+
+**Where defined:** ten folder-based fixtures `Q10`–`Q19` under
+`bench/scenarios/blaze-derived/` (suite_id `Q`). Each is a self-contained FHIR
+transaction bundle plus its own CQL, and carries its upstream **provenance**
+(repository, revision, source CQL/data/assertion paths, license) and a **published
+expected population count** in `scenario.yaml`.
+
+**How it runs:** `execute_fixtures.py` loads each fixture's bundle into a fresh
+engine state and issues `POST /Measure/{id}/$evaluate-measure?…reportType=population`.
+Fixtures reuse ids (`Patient/0`, `Measure/0`), so each needs fresh engine state — a
+dedicated, empty engine, not one loaded with a pool. A **PASS** means the returned
+`MeasureReport` population count equals the published count. Because setup isolation
+sits outside timing, these are treated as **correctness-only** — latency is not
+comparable across engines.
+
+| ID | Name | Declared features |
+| --- | --- | --- |
+| `Q10` | Primitive gender and data-absent-reason extension | primitive-elements, extensions, null-semantics |
+| `Q11` | Specimen context and BMI quantity | specimen-context, quantity, resource-retrieve |
+| `Q12` | Procedure to Condition relationship join | with-clause, reference-join |
+| `Q13` | Incompatible quantity handling | quantity, ucum, incompatible-units, null-semantics |
+| `Q14` | Diagnosis and encounter temporal relationship | temporal, interval |
+| `Q15` | Choice date extraction and between | choice-types, date, between, temporal |
+| `Q16` | Sort with missing onset values | sort, missing-data, choice-types, stratifier |
+| `Q17` | Observation components and typed quantities | observation-component, ofType, quantity, ucum |
+| `Q18` | Primitive code membership in a ValueSet | valueset, membership, primitive-code |
+| `Q19` | Encounter interval during measurement period | encounter, interval, during, measurement-period |
+
+## Conformance (`CONF###`)
 
 **Purpose:** verify that an engine's CQF REST operation/verb is reachable and
-returns a CQF-conformant status code. These are untimed red/green checks.
+returns a CQF-conformant status code. These are untimed red/green checks, unaffected
+by the corpus.
 
-**Inputs:** `scenario.yaml`, `scenario.cql`, `expected.yaml`. No setup data, no
-FSH, no mutator.
+**Where defined:** folder-based under `bench/scenarios/tpcqf/<CONF_ID>/scenario.yaml`.
+Each probe is a single request — there is no CQL file, no expected-answer file, and
+no data fixtures.
 
 **Scoring (by HTTP class):**
 
 | Outcome | Status | Meaning |
 | --- | --- | --- |
-| `PASS` (green) | 2xx | Endpoint/verb reachable and conformant. |
-| `UNSUPPORTED` (gray) | 422 | Operation not supported by this engine. |
-| `WARNING` (yellow) | other 4xx | Server/config attention may be needed. |
-| `FAIL` (red) | 5xx, timeout, crash | Not conformant. |
+| `success` (green) | 2xx | Endpoint/verb reachable and conformant. |
+| `unsupported` (gray) | 422 | Operation not supported by this engine. |
+| `warning` (yellow) | other 4xx | Server/config attention may be needed. |
+| `fail` (red) | 5xx, timeout, crash | Not conformant. |
 
 **Timing:** excluded from performance metrics entirely.
 
-**CQL and golden validation:** CONF scenarios use a trivial expression
-(`define "ConformanceTrue": true`) to exercise the `$evaluate` path where
-applicable. They do **not** assert clinical or numeric correctness — only that the
-route responds with an expected HTTP class. See
-[Golden Validation](/cqf-bench/concepts/golden-validation/) for what “correct
-answer” checking means on capability rows.
+A conformance scenario is a minimal record: an `id` and `name`, the `method` and
+`path` (plus an optional `query` and `payload`), and an `expected_http` policy that
+maps status codes into the four buckets. The single response is issued and
+classified — that is the whole check.
 
 Example `scenario.yaml`:
 
 ```yaml
 id: CONF010
 name: GET /Library/$evaluate conformance
-test_type: conformance
-kind: fetch
 method: GET
 path: /Library/$evaluate
-required_capabilities: []
+query:
+  library: Library/BenchCONF010|1.0.0
+  subject: Patient/example
+  expression: ConformanceTrue
 expected_http:
   success: [200, 201, 202, 204]
   unsupported: [422]
   warning: [400, 401, 403, 404, 405, 406, 409, 410, 412, 415, 429]
   fail: [500, 501, 502, 503, 504]
-expected_file: expected.yaml
-cql_file: scenario.cql
-cql_entrypoint: ConformanceTrue
-query:
-  library: Library/BenchCONF010|1.0.0
-  subject: Patient/{patient_id}
-  expression: ConformanceTrue
 ```
 
 The CONF catalog covers the CQF operation families across verbs and instance vs.
@@ -68,150 +151,24 @@ type-level forms — `/metadata`, `/$cql`, `Library/$evaluate`,
 `Measure/$collect-data`, `Measure/$submit-data`, `PlanDefinition/$apply`,
 `PlanDefinition/$package`, `ActivityDefinition/$apply`, and more.
 
-## Type 2 — Capability + Performance (`CAP###-P` / `CAP###-I`)
+## CQL and the corpus
 
-**Purpose:** data-backed CQL capability and performance. Does the CQL produce the
-correct result, and how fast?
+Query CQL runs in **`context Patient`**, so counts and booleans are **per patient**,
+not totals across the whole server. The pool-backed queries evaluate against the
+realistic
+[Synthea corpus](/cqf-bench/concepts/synthea-corpus/): a small seeded reference pool
+of real Synthea patients, tiled up to the requested scale by a deterministic,
+predicate-preserving expander. Because tiling holds every query-relevant field
+invariant, the answer key computed once over the pool composes exactly at any scale
+(`answer(k·pool) = k·answer(pool)`). See
+[Golden Validation](/cqf-bench/concepts/golden-validation/) for how the answer key is
+derived and checked.
 
-**Variants:**
+## Selectivity
 
-- **`-P` (Preload):** setup data is loaded into the server first (resident data),
-  optionally restarting the engine before execution.
-- **`-I` (Inline):** data is sent in the request payload as a bundle.
-
-**Inputs:** `scenario.yaml`, `scenario.cql`, `data.yaml`, `expected.yaml`, plus
-the fixture set `match.fsh`, `variations.fsh`, `mutator.yaml`.
-
-**Scoring:**
-
-- `PASS` — expected HTTP outcome **and** all **golden validators** in
-  `expected.yaml` pass (see [Golden Validation](/cqf-bench/concepts/golden-validation/)).
-- `FAIL` — error status, an unsupported status for that scenario, or a
-  correctness mismatch (wrong count, boolean, list length, etc., even when HTTP is
-  `200`).
-
-**Timing:** recorded **only** for PASS requests. Failed requests are excluded from
-latency percentiles. A fast wrong answer never receives a latency number.
-
-Example `scenario.yaml` (preload variant):
-
-```yaml
-id: CAP001-P
-name: Count retrieve all of one resource (preload)
-test_type: capability
-kind: compute
-method: GET
-path: /Library/$evaluate
-query:
-  library: Library/BenchCAP001-P|1.0.0
-  subject: Patient/{patient_id}
-  expression: CountAllCondition
-required_capabilities:
-  - resident_data_load
-  - resident_execute
-selectivity: 0.2
-expected_http:
-  success: [200]
-  unsupported: [400, 405, 415, 422, 501]
-  fail: []
-expected_file: expected.yaml
-data_file: data.yaml
-cql_file: scenario.cql
-cql_entrypoint: CountAllCondition
-setup:
-  method: POST
-  path_role: data
-  path: /Bundle
-  per_patient: true
-  expected_http:
-    success: [200, 201]
-    unsupported: [400, 422]
-    fail: []
-restart_after_setup: true
-```
-
-The CAP catalog exercises representative CQL constructs: counting retrieves,
-valueset retrieves and predicates, return projections, tuples populated from
-other defines, `with` / `without` join clauses, sorts, complex predicates with
-function calls, `exists`, and `let` expressions — each in both preload and inline
-variants.
-
-## CQL and entrypoints
-
-Each scenario references a CQL file via `cql_file` and names the define to
-evaluate via `cql_entrypoint`. For `Library/$evaluate` scenarios, the harness
-wires the library reference and subject into the query automatically and submits
-the CQL as a `Library` resource during the load phase.
-
-## Golden validation (`expected.yaml`)
-
-Capability scenarios use **golden validation**: the harness compares the
-engine's `$evaluate` result to an expected answer derived from the scenario's data
-generator settings (`total_count`, `selectivity`, and any scenario-specific mutator
-overlays).
-
-Validators run only when the response status is in `when_status_in` (typically
-`[200]`). Example for an unfiltered count scenario:
-
-```yaml
-when_status_in: [200]
-validators:
-  - type: not_operation_outcome_error
-  - type: tokenized_numeric_equals
-    path: $.parameter[*]
-    expression: total_count
-    expected_type: valueInteger
-    rounding: nearest
-```
-
-Here `total_count` comes from `mutator.yaml` (default **40** per patient). An
-engine that returns `200` with `valueInteger: 7` fails as **incorrect result**.
-
-Expression names available in `tokenized_numeric_equals` include `total_count`,
-`selectivity`, `match_count`, `nomatch_count`, and `null_id_count` (when the mutator
-defines `fixed_templates`). The harness also allows `round(total_count * selectivity)`
-for filtered counts.
-
-Validator types used across the CAP catalog:
-
-| Type | Role |
-| --- | --- |
-| `not_operation_outcome_error` | No fatal `OperationOutcome` or evaluation-error parameter. |
-| `tokenized_numeric_equals` | Integer results (`Count`, etc.) match a context expression. |
-| `value_type_and_equals` | Booleans, strings, and other typed values (e.g. `exists` → `true`). |
-| `min_items` | List results expose at least `min` elements (e.g. `return` projections). |
-| `response_regex` | Serialized body matches a pattern (e.g. sort order). |
-| `parameters_has_name` | A named `Parameters.parameter` is present. |
-| `define_present` | A named define appears in the output. |
-| `function_result_body_equals` | A result parameter body matches an expected structure. |
-
-Per-scenario golden expectations (fixture overlays, equivalence pairs, list paths)
-are documented in the [Scenario Catalog](/cqf-bench/reference/scenario-catalog/).
-
-See [Golden Validation](/cqf-bench/concepts/golden-validation/) for the full model
-and [Configuration Reference](/cqf-bench/reference/configuration/) for the
-`expected.yaml` schema.
-
-## Data generation (Type 2 only)
-
-Type 2 scenarios generate FHIR data deterministically from FSH templates and a
-mutator:
-
-- `match.fsh` — the canonical "matching" fixtures.
-- `variations.fsh` — non-matching / variant fixtures.
-- `mutator.yaml` — the selectivity mix, per-template mutations, linked resources,
-  optional `fixed_templates`, and uniqueness constraints, all driven by a stable
-  per-patient seed.
-
-This makes the same scale produce the same data on every run, so **golden answers**
-are reproducible. Scenario-specific mutator files (for example CAP006 semi-join or
-CAP011 `let`) adjust linked resources or add extra templates without changing the
-CQL. See [Configuration Reference](/cqf-bench/reference/configuration/) for the
-mutator schema.
-
-## Skipping vs. failing
-
-If an engine does not declare a scenario's `required_capabilities`, the scenario
-is **skipped** for that engine (reported as skipped, not failed). This keeps the
-matrix honest: an engine isn't penalized for an operation class it never claimed
-to support.
+Selectivity — the fraction of patients a query matches — is **measured, not
+designed**. `profile.py` fingerprints the pool and reports per-code patient-level
+prevalence across a continuous 3%→100% spectrum, and each query targets a known point
+on it (e.g. `Q01` pain ~100%, `Q02` gingivitis ~78%, `Q03` obesity ~44%, `Q04`
+body-weight `>100 kg` ~8%). Those fractions are invariant across tiles, so the exact
+expected count at any scale is known and asserted on every run.

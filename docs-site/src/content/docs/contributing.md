@@ -13,21 +13,15 @@ adapters, scoring improvements, and documentation fixes are all welcome.
    ```bash
    cp bench/config/engines.example.yaml bench/config/local.engines.yaml
    ```
-3. Optionally copy the Docker override template:
-   ```bash
-   cp docker-compose.override.yml.example docker-compose.override.yml
-   ```
-4. These local files are gitignored and where your real values live:
+3. This local file is gitignored and is where your real values live:
    - `bench/config/local.engines.yaml`
-   - `docker-compose.override.yml`
-5. Install and run the same checks as CI:
+4. Install and run the same checks as CI (the **`python`** job):
    ```bash
-   python -m pip install -e .
-   python -m compileall scripts
-   python scripts/validate_scenarios.py --suite bench/scenarios/tpcqf/suite.yaml
-   python -m unittest discover -s tests -v
+   python -m pip install -e ".[test]"
+   python -m compileall cqf_bench scripts
+   python -m pytest -q
    ```
-6. If you change the docs site: `cd docs-site && npm ci && npm run build`
+5. If you change the docs site (the **`docs`** job): `cd docs-site && npm ci && npm run build`
 
 CI runs on every push and pull request (`python` and `docs` jobs). Merges to
 `master` should require those checks — see
@@ -36,28 +30,42 @@ in the repository.
 
 ## Adding a scenario
 
-Scenarios are folder-based. Create a directory under
-`bench/scenarios/tpcqf/<SCENARIO_ID>/` containing:
+There are two check families, authored in different places. The engine-neutral
+definition of each is the
+[CQL Benchmark Specification](/cqf-bench/reference/specification/) — read it before
+adding a test.
 
-- `scenario.yaml` — the scenario definition.
-- `scenario.cql` — the CQL (when CQL is required).
-- `expected.yaml` — correctness validators.
-- `data.yaml` — data generation config (Type 2 scenarios only).
-- `match.fsh`, `variations.fsh`, `mutator.yaml` — fixtures and the
-  selectivity-driven mutator (Type 2 only).
+**Pool-backed queries (`Q01`–`Q09`)** are defined in code. A query is a pair: a **tally predicate**
+in [`cqf_bench/answerkey.py`](https://github.com/carreraGroup/cqf-bench/blob/master/cqf_bench/answerkey.py)
+(the Python oracle, computed from the pool) and its **CQL twin** in
+[`cqf_bench/querycatalog.py`](https://github.com/carreraGroup/cqf-bench/blob/master/cqf_bench/querycatalog.py)
+(a `define` in the `BenchSynthea` library). The two must mirror each other exactly,
+and the predicate must be **tally-able** (membership, value thresholds, simple
+intra-patient reference joins) so the answer key stays trustworthy and composes at
+scale. To add one:
 
-Then add the ID to `scenario_ids` in `bench/scenarios/tpcqf/suite.yaml`. The
-validator fails if a scenario folder exists but isn't listed, so don't leave
-orphans.
+1. Add the tally predicate (`Query(...)`) in `cqf_bench/answerkey.py` and its
+   matching CQL `define` in `cqf_bench/querycatalog.py`.
+2. Regenerate the pool's `answer-key.json` with `scripts/build_pool.py`.
+3. Verify cross-engine with `execute_synthea.py` — at least **two** engines must
+   agree with the tally on every patient.
 
-To avoid regenerating setup data during runs, pre-generate payloads:
+**Fixture-backed queries (`Q10`–`Q19`)** are imported, not hand-authored. They were
+originally derived from the [Blaze](https://github.com/samply/blaze) project's
+`$evaluate-measure` integration-test fixtures — with thanks to the Blaze maintainers
+for making them available — and keep their upstream provenance. Run
+`scripts/import_blaze_fixtures.py` to pull an upstream `$evaluate-measure` fixture
+into `bench/scenarios/blaze-derived/<Q_ID>/` (pinning its provenance and license and
+its published expected population count), then run `execute_fixtures.py` to confirm
+engines reproduce the published number. Because that number comes from an
+independent, separately maintained engine, agreement is external evidence rather
+than self-consistency.
 
-```bash
-python scripts/generate_scenario_data.py \
-  --suite bench/scenarios/tpcqf/suite.yaml \
-  --out data/generated/scenario_payloads \
-  --scale 1000 --phase setup
-```
+**Conformance scenarios (`CONF###`)** are folder-based. Create a directory under
+`bench/scenarios/tpcqf/<CONF_ID>/` containing a `scenario.yaml` with the request
+(`id`, `name`, `method`, `path`, optional `query`/`payload`) and an `expected_http`
+map bucketing status codes into `success` / `unsupported` / `warning` / `fail`, then
+list the id in `bench/scenarios/tpcqf/suite.yaml` and run `execute_conf.py`.
 
 See [Test Cases](/cqf-bench/concepts/test-cases/) and the
 [Configuration Reference](/cqf-bench/reference/configuration/) for the full
@@ -75,24 +83,19 @@ To onboard an engine with non-standard API behavior:
    `adapt_path`, `adapt_method`, `payload_from_query`), registered under a unique
    `name`. Start from `generic-cqf` and override only what you need.
 2. Reference that `name` in the engine's `adapter` field in your engines config.
-3. Set the engine's `capabilities` to match what it actually supports.
 
-See [Engine Adapters](/cqf-bench/concepts/engine-adapters/).
-
-## Updating the catalog
-
-`catalog.md` is the editable source of truth for scenario intent and audit
-status. When you add or change a scenario, update its row (Intent, Audit Status,
-Last Audit, Notes) and keep IDs aligned with the suite.
+Adapters translate requests; they don't gate which checks run. See
+[Engine Adapters](/cqf-bench/concepts/engine-adapters/).
 
 ## Style expectations
 
-- Keep scenario IDs **stable and deterministic**.
-- Prefer explicit `expected_http` and `expected.yaml` validators over implicit
-  behavior.
-- Keep setup data deterministic and selectivity-driven where relevant.
-- Use `match.fsh` / `variations.fsh` as canonical fixture templates; use
-  `mutator.yaml` for the selectivity mix and uniqueness constraints.
+- Keep check IDs (`Q##`, `CONF###`) **stable and deterministic**.
+- Prefer explicit `expected_http` (CONF) and tally-able predicates (`Q01`–`Q09`) over
+  implicit behavior.
+- Keep query predicates tally-able so the answer key stays trustworthy and composes
+  at scale.
+- Author each query as a matched pair — a tally predicate in
+  `cqf_bench/answerkey.py` and its CQL twin in `cqf_bench/querycatalog.py`.
 - Python is formatted with Black (line length 100).
 
 ## Submitting changes
@@ -111,7 +114,7 @@ Last Audit, Notes) and keep IDs aligned with the suite.
 ## Editing these docs
 
 This documentation site lives in
-[`docs-site/`](https://github.com/carreraGroup/cqf-bench/tree/main/docs-site). To work on it:
+[`docs-site/`](https://github.com/carreraGroup/cqf-bench/tree/master/docs-site). To work on it:
 
 ```bash
 cd docs-site

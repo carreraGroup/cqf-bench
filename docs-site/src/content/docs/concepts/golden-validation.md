@@ -1,102 +1,80 @@
 ---
 title: Golden Validation
-description: How CQF Bench proves CQL results are correct — not just that the HTTP call succeeded.
+description: How CQF Bench proves CQL results are correct — an independent tally oracle plus a cross-engine differential check.
 ---
 
-**Golden validation** is CQF Bench's name for asserting the **expected answer** of a
-capability scenario, not only that the server returned HTTP 200.
+**Golden validation** is CQF Bench's name for asserting the **correct answer** of a
+query, not only that the server returned HTTP 200.
 
-A timed **PASS** on a `CAP###` row requires:
+A timed **PASS** on a `Q##` query requires:
 
-1. An HTTP status in the scenario's `success` policy (usually `200`), and  
-2. Every validator in `expected.yaml` passing on the response body.
+1. An HTTP success status, and
+2. The engine's value matching the **tally** answer key for **every** exercised
+   patient.
 
-If the engine returns `200` with the wrong count, boolean, or list length, the row is
-**FAIL** with an **incorrect result** note — and **no latency is recorded** for that
-request. Performance numbers are only meaningful when the answer is right.
+If the engine returns `200` with the wrong boolean or count for any patient, the
+query is **FAIL** with a disagreement note (`got X want Y`) — and **no latency is
+recorded** for that request. Performance numbers are only meaningful when the answer
+is right.
 
-This is the same idea as benchmark suites like TPC-H: fixed data, a known correct
+This is the same idea as benchmark suites like TPC-H: realistic data, a known correct
 result, and a scoring rule that rejects wrong answers.
 
-## How the golden answer is derived
+## The tally oracle
 
-Capability scenarios generate synthetic FHIR data per patient from:
+The answer key does not come from the engine — it is computed independently from the
+data. `cqf_bench/answerkey.py` makes **one streaming pass** over the reference pool
+and, for each query, records:
 
-- `match.fsh` and `variations.fsh` (templates),
-- `mutator.yaml` (`total_count`, selectivity mix, linked resources, optional overlays).
+- `per_patient` — `{pool patient id → value}`, the ground truth for per-patient
+  `Library/$evaluate`.
+- `population_count` — the number of qualifying patients, which composes K× at scale.
 
-With the default mutator (`total_count: 40`, selectivity `0.2`):
+These values are computed in Python (the **tally**). Query predicates are
+deliberately kept **tally-able** — membership, value thresholds, simple intra-patient
+reference joins — so the second implementation stays simple enough to trust. The
+tally is frozen into `answer-key.json` alongside the pool.
 
-| Slice | Per patient | Role |
-| --- | --- | --- |
-| `ConditionMatch` | 8 | In valueset `38341003`, active, 2024 date |
-| `ConditionNoMatch` | 32 | Out of valueset / inactive / older date |
-| Linked observations | 8 + 32 | Final obs on match rows; cancelled obs on nomatch rows (where configured) |
+## Composability — verified once, trusted at scale
 
-CQL runs in **`context Patient`**, so counts and booleans in validators are
-**per patient**, not totals across the whole server.
+Because the tiling expander is deterministic and predicate-preserving, a query's
+answer for a tiled patient equals its pool source's answer, and the population count
+scales exactly:
 
-The harness builds a **validation context** at run time and passes it to validators:
-
-| Context field | Meaning |
-| --- | --- |
-| `total_count` | From `mutator.yaml` (default 40) |
-| `selectivity` | From scenario or suite (default 0.2) |
-| `match_count` / `nomatch_count` | From the mutator mix (default 8 / 32) |
-| `null_id_count` | From `fixed_templates` when present (CAP011) |
-
-Validators can reference these names in expressions, for example
-`round(total_count * selectivity)` or `total_count - null_id_count`.
-
-## Standard validator stack
-
-Every capability scenario includes:
-
-```yaml
-- type: not_operation_outcome_error
+```
+answer(k · pool) == k · answer(pool)
 ```
 
-Then scenario-specific checks, commonly:
+So the tally computed once over the small pool is the exact oracle at **any** scale —
+the same "validate at scale factor 1, trust the generator" principle TPC-H uses. See
+[Synthea Corpus & Composability](/cqf-bench/concepts/synthea-corpus/).
 
-| Validator | Used for |
-| --- | --- |
-| `tokenized_numeric_equals` | `Count()` and other integer results |
-| `value_type_and_equals` | `exists` → `valueBoolean: true` |
-| `min_items` | List projections (`return`) with `part` arrays |
-| `response_regex` | Sort-order checks on serialized output (CAP008) |
+## The cross-engine differential
 
-See [Configuration Reference](/cqf-bench/reference/configuration/) for the full
-schema and [Test Cases](/cqf-bench/concepts/test-cases/) for how this fits scoring.
+The tally is the oracle; the **differential** check is the second, independent path.
+`execute_synthea.py` requires an engine to agree with the tally on every patient, so
+with ≥2 engines run, all passing engines necessarily agree with each other. A
+disagreement is adjudicated and becomes a pinned finding — something a single-engine
+benchmark (which reports whatever hit count its one engine produced) structurally
+cannot do.
 
-## Scenario-specific fixtures
-
-Most CAP scenarios share the same baseline templates. A few scenarios use **local
-mutator or FSH overlays** so the data matches what the CQL is meant to stress:
-
-| Scenario | Overlay | Why it matters |
-| --- | --- | --- |
-| CAP006 | No observation linked to `ConditionNoMatch` | Semi-join only counts conditions with a related obs (8, not 40) |
-| CAP007 | Default links (cancelled obs on nomatch) | Anti-join excludes nomatch rows (8) |
-| CAP011 | Two extra conditions without `id` | `let` + `where id is not null` yields 38, not 40 |
-| CAP010 | `selectivity: 0.5` on the scenario | More matching rows for `exists` stress (20 vs 8) |
-
-Details for each probe are in the [Scenario Catalog](/cqf-bench/reference/scenario-catalog/).
+This also pins semantic precision: where CQL is under-specified (null handling,
+`~` vs `=`, terminology matching), a differential disagreement means a real defect,
+not spec ambiguity.
 
 ## What golden validation does not cover
 
-- **Conformance (`CONF###`)** — wire-level HTTP checks only; CQL is trivial
-  (`ConformanceTrue`). See [Test Cases](/cqf-bench/concepts/test-cases/#type-1--conformance-conf).
-- **Cross-engine JSON shape differences** — validators target common `$evaluate`
-  `Parameters` patterns; engine adapters may normalize responses.
+- **Conformance (`CONF###`)** — wire-level HTTP checks only; there is no CQL and no
+  expected answer, just status-code classification. See
+  [Test Cases](/cqf-bench/concepts/test-cases/#conformance-conf).
+- **Cross-engine JSON shape differences** — the runner normalizes common `$evaluate`
+  `Parameters` patterns; engine adapters may reshape responses.
 - **Certification** — golden validation is a reproducible measurement harness, not
   an official CQF conformance certificate.
 
-Maintainers extending validators or scenarios can read
-[`docs/TPCQF_GOLDEN_VALIDATION.md`](https://github.com/carreraGroup/cqf-bench/blob/master/docs/TPCQF_GOLDEN_VALIDATION.md)
-in the repository for the full design record and review checklist.
-
 ## Related
 
-- [Test Cases](/cqf-bench/concepts/test-cases/) — scenario classes and `expected.yaml`
-- [Scenario Catalog](/cqf-bench/reference/scenario-catalog/) — per-scenario golden expectations
-- [Results](/cqf-bench/concepts/results/) — incorrect-result failures in reports
+- [Synthea Corpus & Composability](/cqf-bench/concepts/synthea-corpus/) — the pool, the expander, and the answer key
+- [Test Cases](/cqf-bench/concepts/test-cases/) — check kinds and where they're defined
+- [Scenario Catalog](/cqf-bench/reference/scenario-catalog/) — the query set and its expectations
+- [Results](/cqf-bench/concepts/results/) — how disagreements appear in reports

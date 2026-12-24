@@ -1,10 +1,14 @@
 id: CONF041
 name: POST /PlanDefinition/$apply conformance
-test_type: conformance
-kind: fetch
 method: POST
 path: /PlanDefinition/$apply
-required_capabilities: []
+payload:
+  resourceType: Parameters
+  parameter:
+  - name: planDefinition
+    valueCanonical: PlanDefinition/Test|1.0.0
+  - name: subject
+    valueString: Patient/{patient_id}
 expected_http:
   success:
   - 200
@@ -31,13 +35,3 @@ expected_http:
   - 502
   - 503
   - 504
-expected_file: expected.yaml
-cql_file: scenario.cql
-cql_entrypoint: ConformanceTrue
-payload:
-  resourceType: Parameters
-  parameter:
-  - name: planDefinition
-    valueCanonical: PlanDefinition/Test|1.0.0
-  - name: subject
-    valueString: Patient/{patient_id}

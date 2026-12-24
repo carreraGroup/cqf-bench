@@ -11,9 +11,9 @@ from a checkout of the repo.
 
 | Requirement | Notes |
 | --- | --- |
-| **Python 3.9+** | The scripts target 3.9+; CI runs on 3.11. |
+| **Python 3.10+** | The scripts target 3.10+ (`requires-python = ">=3.10"`). |
 | **Git** | To clone the repository. |
-| **Docker** (recommended) | Used by `manage_engines.py` to run target engines locally. Optional if you point at remote endpoints. |
+| **Docker** (recommended) | Used to run target engines locally via the tracked `compose.yaml` (Docker Compose). Optional if you point at remote endpoints. |
 
 The only Python runtime dependency is **PyYAML**.
 
@@ -50,17 +50,12 @@ machine-specific values never get committed.
 ```bash
 # Engine configuration
 cp bench/config/engines.example.yaml bench/config/local.engines.yaml
-
-# Optional Docker overrides for local resource limits / images
-cp docker-compose.override.yml.example docker-compose.override.yml
 ```
 
 | File | Tracked | Purpose |
 | --- | --- | --- |
 | `bench/config/engines.example.yaml` | Yes | Template engine config with localhost-friendly defaults. |
 | `bench/config/local.engines.yaml` | No (gitignored) | Local engine config used for actual runs. |
-| `docker-compose.override.yml.example` | Yes | Template Docker override with placeholders only. |
-| `docker-compose.override.yml` | No (gitignored) | Local Docker override with environment-specific values. |
 
 See the [Configuration Reference](/cqf-bench/reference/configuration/) for the
 full schema of these files.
@@ -85,33 +80,45 @@ headers:
 
 ## 5. Stand up an engine
 
-The fastest path to a working engine is the open-source HAPI CQF Ruler image:
+The pipeline scripts do no Docker management — you start the engine yourself and
+point the engine config at the running endpoint. The fastest path to a working
+engine is the open-source HAPI CQF Ruler image, started via the tracked
+`compose.yaml` from the repo root:
 
 ```bash
-python scripts/manage_engines.py bootstrap \
-  --engines bench/config/local.engines.yaml \
-  --engine hapi-cqf-ruler-local
+docker compose up -d hapi-cqf-ruler
 
-python scripts/manage_engines.py health \
-  --engines bench/config/local.engines.yaml \
-  --engine hapi-cqf-ruler-local
+# health check (JVM startup ~1-2 min); expect HTTP 200
+curl http://localhost:8081/fhir/metadata
 ```
 
-The `manage_engines.py` actions — `pull`, `build`, `up`, `down`, `status`,
-`health`, and `bootstrap` — operate on engines whose `docker.enabled` is `true`.
-Engines pointed at remote endpoints (Docker disabled) are managed outside CQF
-Bench; you only need them to be reachable.
+Stop and remove the engines with `docker compose down`. Engines pointed at
+remote endpoints are managed outside CQF Bench; you only need them to be
+reachable from where you run the scripts.
+
+Alternatively, with `docker run`:
+
+```bash
+docker run -d --name hapi-cqf-ruler -p 8081:8080 \
+  --user root -v cqf-bench-hapi-data:/data \
+  -e spring.datasource.url=jdbc:h2:file:/data/h2/cqf-ruler \
+  -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest
+```
 
 ## 6. Verify your setup
 
-Validate that the scenario suite is well-formed and that all scripts compile:
+Confirm that all scripts compile:
 
 ```bash
-python -m compileall scripts
-python scripts/validate_scenarios.py --suite bench/scenarios/tpcqf/suite.yaml
+python -m compileall scripts cqf_bench
 ```
 
-A successful validation prints `Scenario validation OK: <N> scenarios in <path>`.
+If you have `pytest` installed, you can also run the test suite, which exercises
+the pool, tiling expander, answer key, and scenario families:
+
+```bash
+pytest
+```
 
 :::note
 CQF Bench is invoked via `python scripts/...` from a clone of this repository.

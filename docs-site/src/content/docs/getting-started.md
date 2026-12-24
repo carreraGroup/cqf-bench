@@ -4,8 +4,13 @@ description: Run CQF Bench end to end against the open-source HAPI CQF Ruler eng
 ---
 
 This is a minimal quickstart for running CQF Bench against the open-source
-**HAPI CQF Ruler** engine. By the end you will have generated synthetic data,
-loaded it into a running engine, executed the suite, and produced a report.
+**HAPI CQF Ruler** engine. By the end you will have loaded realistic synthetic
+data into a running engine, executed the query set, and produced a report.
+
+CQF Bench ships a small **Synthea reference pool** in the repo and tiles it up to
+any patient count at load time — so there is no data-generation step for you to run.
+See [Synthea Corpus & Composability](/cqf-bench/concepts/synthea-corpus/) for how
+that works.
 
 If you have not set up prerequisites yet, see [Installation](/cqf-bench/installation/)
 first. This quickstart uses [HAPI CQF Ruler](/cqf-bench/engines/hapi-cqf-ruler/);
@@ -18,28 +23,40 @@ templates into local, gitignored files:
 
 ```bash
 cp bench/config/engines.example.yaml bench/config/local.engines.yaml
-cp docker-compose.override.yml.example docker-compose.override.yml
 ```
 
-`bench/config/local.engines.yaml` and `docker-compose.override.yml` are
-gitignored and are where your real values live. The localhost endpoints in the
-example file are valid defaults for local runs.
+`bench/config/local.engines.yaml` is gitignored and is where your real values
+live. The localhost endpoints in the example file are valid defaults for local
+runs.
 
 ## 2. Stand up HAPI CQF Ruler
 
-From the repository root, bootstrap and health-check the engine container:
+The pipeline scripts do no Docker management — you start the engine yourself and
+point the engine config at the running endpoint. The repo ships a tracked
+`compose.yaml`, which is the recommended way to start the documented engines.
+From the repo root:
 
 ```bash
-python scripts/manage_engines.py bootstrap \
-  --engines bench/config/local.engines.yaml \
-  --engine hapi-cqf-ruler-local
+docker compose up -d hapi-cqf-ruler          # start CQF Ruler
+```
 
-python scripts/manage_engines.py health \
-  --engines bench/config/local.engines.yaml \
-  --engine hapi-cqf-ruler-local
+Then health-check it (JVM startup takes ~1-2 min):
+
+```bash
+curl http://localhost:8081/fhir/metadata
 ```
 
 A healthy engine returns HTTP `200` from `http://localhost:8081/fhir/metadata`.
+To stop and remove the engines later: `docker compose down`.
+
+Alternatively, with `docker run`:
+
+```bash
+docker run -d --name hapi-cqf-ruler -p 8081:8080 \
+  --user root -v cqf-bench-hapi-data:/data \
+  -e spring.datasource.url=jdbc:h2:file:/data/h2/cqf-ruler \
+  -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest
+```
 
 ## 3. Bootstrap the Python environment
 
@@ -53,89 +70,93 @@ environment and installs it.
 
 ## 4. Run the three-step flow
 
-CQF Bench separates **generate → load → execute** so you can preload data once
-and execute the suite many times without regenerating or reloading.
+For a normal run there are three steps — **load → execute → report**. Data
+generation is not one of them: `load.py` tiles the shipped reference pool to the
+scale you ask for and streams it straight into the engine. (Building the pool from
+Synthea is a maintainer-only step — see [below](#maintainer-only-building-a-pool).)
 
-### 4.1 Generate data (scale 100, selectivity 20%)
-
-```bash
-python scripts/generate_scenario_data.py \
-  --suite bench/scenarios/tpcqf/suite.yaml \
-  --out data/generated/scenario_payloads_s100_sel20 \
-  --scale 100 \
-  --selectivity 0.2 \
-  --phase both
-```
-
-- `--scale` is the number of synthetic patients.
-- `--selectivity` is the fraction of generated data that should match the
-  scenario logic (default `0.2`).
-- `--phase both` generates both preload (`setup`) and request-time (`main`)
-  payloads.
-
-### 4.2 Load setup data into the engine
+### 4.1 Load a scaled pool into the engine
 
 ```bash
-python scripts/load_test_data.py \
+python scripts/load.py \
+  --pool bench/pools/tiny \
+  --scale 500 \
   --engines bench/config/local.engines.yaml \
-  --suite bench/scenarios/tpcqf/suite.yaml \
-  --scale 100 \
-  --generated-data-root data/generated/scenario_payloads_s100_sel20 \
-  --filter-engine hapi-cqf-ruler-local
+  --engine hapi-cqf-ruler-local
 ```
 
-This preloads required libraries, measures, and valuesets, and loads the
-generated setup data for preload (`-P`) scenarios.
+- `--pool` is the shipped Synthea reference pool (`bench/pools/tiny` is in the
+  repo).
+- `--scale N` is the patient count to generate by deterministic tiling — no Synthea
+  run, no intermediate files. It resolves to the fewest whole tiles that cover N,
+  truncated to exactly N patients.
+- `--seed S` (default `0`) fixes the tiled patient ids so `execute` addresses the
+  same patients.
 
-### 4.3 Execute the suite
+By default `load.py` loads all enabled engines concurrently; use `--engine NAME`
+(repeatable) to target specific engines, `--sequential` to load one at a time, and
+`--timeout SECONDS` to adjust the per-request timeout.
+
+### 4.2 Execute the query set
 
 ```bash
-python scripts/execute_tests.py \
+python scripts/execute_synthea.py \
+  --pool bench/pools/tiny \
+  --scale 500 \
   --engines bench/config/local.engines.yaml \
-  --suite bench/scenarios/tpcqf/suite.yaml \
-  --scale 100 \
-  --generated-data-root data/generated/scenario_payloads_s100_sel20 \
-  --filter-engine hapi-cqf-ruler-local \
-  --out results/tpcqf_s100_sel20_execute
+  --engine hapi-cqf-ruler-local
 ```
 
-Inline (`CAP###-I`) scenarios inject their generated `main` payloads from
-`--generated-data-root` at request time. `execute_tests.py` defaults to
-`--runs 5`, repeating each scenario for averaged timing.
+`execute_synthea.py` evaluates the **Synthea-native query set** (`Q01`–`Q09`)
+per patient via `Library/$evaluate`, checks every answer against the frozen
+**tally** answer key, and runs engines **sequentially** so latency never contends.
+Pass the **same** `--pool`, `--scale`, and `--seed` you loaded with, so the runner
+addresses exactly the patients the loader created.
 
-## Alternative: one-shot run
+Correctness is **differential**: an engine passes a query only if it agrees with the
+tally on *every* patient (so ≥2 engines agreeing with the tally agree with each
+other). An engine without per-patient `Library/$evaluate` surfaces as `UNSUPPORTED`
+— a capability finding, not a failure. Other options: `--engine NAME` (repeatable),
+`--max-patients N`, `--answer-key PATH`, `--timeout SECONDS`, and `--out results`.
 
-If you would rather run generate-less and let the harness do setup and execution
-in a single invocation, use `run_benchmark.py` with `--run-phase full`:
+It writes one results JSON per engine: `results/<engine-name>.json`.
+
+### 4.3 Render the report
 
 ```bash
-python scripts/run_benchmark.py \
-  --engines bench/config/local.engines.yaml \
-  --suite bench/scenarios/tpcqf/suite.yaml \
-  --scale 100 \
-  --filter-engine hapi-cqf-ruler-local
+python scripts/report.py
 ```
 
-`run_benchmark.py` also accepts `--run-phase load` and `--run-phase execute` to
-run the phases independently, and `--generated-data-root` to consume
-pre-generated payloads.
-
-## Read the report
-
-Each run writes two files:
-
-- `results/<run_id>.json` — the full machine-readable report.
-- `results/<run_id>.md` — a Markdown summary with conformance and capability
-  matrices.
-
-`<run_id>` is `<suite_id>_<scale>_<random_suffix>`. For a quick terminal summary
-of a JSON report:
+With no arguments, `report.py` renders every `results/*.json` into a branded,
+self-contained `results/report.html` plus `results/report.md`. Pass specific
+files to combine them in one report:
 
 ```bash
-python scripts/summarize_report.py results/<run_id>.json
+python scripts/report.py \
+  results/mercury-local.json \
+  results/hapi-cqf-ruler-local.json
 ```
+
+Options: `--dir results` (where to look when no files are given) and `--out
+results/report` (output path stem).
+
+Both load and execute show a progress bar as they run.
 
 See [Output Format](/cqf-bench/reference/output-format/) for the full schema.
+
+## Maintainer-only: building a pool
+
+Users never run Synthea. If you are refreshing or building a reference pool from a
+Synthea FHIR output directory (a maintainer task), the steps are:
+
+```bash
+python scripts/build_pool.py --fhir-dir <synthea/output/fhir> --out bench/pools/tiny \
+    --synthea-version <ver> --seed <s> --region <state>
+python scripts/profile.py --pool bench/pools/tiny   # fingerprint + selectivity spectrum
+```
+
+See [Synthea Corpus & Composability](/cqf-bench/concepts/synthea-corpus/) for the
+full data model.
 
 ## Next steps
 

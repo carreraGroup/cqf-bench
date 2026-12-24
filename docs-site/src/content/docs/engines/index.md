@@ -14,9 +14,8 @@ optionally backed by a **product-specific guide** below.
    `engines.example.yaml`).
 2. Each engine names an **adapter** that translates engine-neutral scenarios into
    that server's HTTP shape.
-3. Scenarios declare **required capabilities**; engines missing a capability skip
-   those scenarios (they are not failed).
-4. You run the suite with `--filter-engine` or against all enabled engines. See
+3. You tile the Synthea pool into the engines with `load.py --pool … --scale N`,
+   then run the query set against each engine with `--engine`. See
    [Compare Engines](/cqf-bench/guides/compare-engines/).
 
 For the full adapter model, see [Engine Adapters](/cqf-bench/concepts/engine-adapters/).
@@ -29,13 +28,13 @@ Step-by-step setup for engines we document explicitly:
 | --- | --- | --- | --- |
 | **HAPI CQF Ruler** | [HAPI CQF Ruler](/cqf-bench/engines/hapi-cqf-ruler/) | `hapi-cqf-ruler` | Open-source Docker image; includes an engine-specific observed-behavior section for known local benchmark caveats. |
 | **Mercury** | [Mercury](/cqf-bench/engines/mercury/) | `mercury-cqf` | Local image workflow with adapter-specific request shaping and engine-specific observed behavior notes. |
-| Blaze, Firely, Smile CDR, others | [Add an engine](/cqf-bench/guides/add-an-engine/) | `generic-cqf` or product adapter | Template entries in `engines.example.yaml`; configure your endpoint and capabilities. |
+| **Other CQF servers** | [Add an engine](/cqf-bench/guides/add-an-engine/) | `generic-cqf` or a product adapter | Add your own YAML block pointing at the server's `base_url`. |
 
 ## Bring your own engine
 
 Any CQF-capable endpoint can be benchmarked if you:
 
-1. Add a YAML block with the correct `base_url`, paths, and **capabilities**.
+1. Add a YAML block with the correct `base_url` and base paths.
 2. Pick an adapter (`generic-cqf` when the server already matches scenario
    shapes, or implement a new adapter when it does not).
 
@@ -47,17 +46,26 @@ Walkthrough: **[Add an engine](/cqf-bench/guides/add-an-engine/)**.
 # Copy template config
 cp bench/config/engines.example.yaml bench/config/local.engines.yaml
 
-# Bootstrap a documented engine (example: HAPI CQF Ruler)
-python scripts/manage_engines.py bootstrap \
+# Start a documented engine yourself (example: HAPI CQF Ruler) via the tracked
+# compose.yaml, then point the engine config at it
+docker compose up -d hapi-cqf-ruler
+# (alternatively: docker run -d --name hapi-cqf-ruler -p 8081:8080 \
+#   --user root -v cqf-bench-hapi-data:/data \
+#   -e spring.datasource.url=jdbc:h2:file:/data/h2/cqf-ruler \
+#   -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest)
+
+# Tile the shipped Synthea pool into one engine, run the query set, report
+python scripts/load.py \
+  --pool bench/pools/tiny --scale 500 \
   --engines bench/config/local.engines.yaml \
   --engine hapi-cqf-ruler-local
 
-# Run against one engine
-python scripts/run_benchmark.py \
+python scripts/execute_synthea.py \
+  --pool bench/pools/tiny --scale 500 \
   --engines bench/config/local.engines.yaml \
-  --suite bench/scenarios/tpcqf/suite.yaml \
-  --scale 100 \
-  --filter-engine hapi-cqf-ruler-local
+  --engine hapi-cqf-ruler-local
+
+python scripts/report.py results/hapi-cqf-ruler-local.json
 ```
 
 Field-level schema: [Configuration Reference](/cqf-bench/reference/configuration/).

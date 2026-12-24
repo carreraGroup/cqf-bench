@@ -1,0 +1,70 @@
+# CQF Bench engines — local orchestration.
+#
+# The pipeline scripts (generate/load/execute/report) do NOT manage containers;
+# this Compose file is a convenience for standing the documented engines up
+# locally. Engines are reached over plain base_urls, so you can equally point at
+# remote endpoints or start them any other way (e.g. `docker run`).
+#
+#   docker compose up -d hapi-cqf-ruler          # start CQF Ruler (public image)
+#   docker compose --profile mercury up -d        # also start Mercury (local image)
+#   docker compose down                           # stop everything, keep loaded data
+#   docker compose down -v                        # also delete loaded data
+#
+# Health (wait for HTTP 200 before loading):
+#   curl http://localhost:8081/fhir/metadata      # CQF Ruler (JVM startup ~1-2 min)
+#   curl http://localhost:8080/cqf/metadata       # Mercury
+#
+# The cpu/memory limits below are fairness caps — keep them identical across
+# engines on the same host so latency numbers are comparable.
+name: cqf-bench
+
+services:
+  hapi-cqf-ruler:
+    image: alphora/cqf-ruler:latest
+    container_name: hapi-cqf-ruler
+    ports:
+      - "8081:8080"
+    environment:
+      hapi.fhir.cql_enabled: "true"
+      # Persist to the volume below. The image's default is an in-memory database,
+      # which loses the load whenever the container stops.
+      spring.datasource.url: "jdbc:h2:file:/data/h2/cqf-ruler"
+    # The image's own user cannot write to a new volume's root-owned mount point.
+    user: root
+    volumes:
+      - hapi-data:/data
+    deploy:
+      resources:
+        limits:
+          cpus: "4.0"
+          memory: 8g
+
+  mercury-cqf-bench:
+    # Local-only benchmark image — build it yourself, or set a build context in
+    # compose.override.yaml (see compose.override.yaml.example). Behind the
+    # `mercury` profile so a plain `docker compose up` doesn't try to pull it.
+    image: mercury-cqf-bench:latest
+    container_name: mercury-cqf-bench
+    profiles: ["mercury"]
+    ports:
+      - "8080:8080"
+    environment:
+      # Bulk ingest (/api/ingest-stream, /fhir/$import) needs the interoperability
+      # pack, or those endpoints return 403.
+      MERCURY_PACKS: interoperability
+      MERCURY_INTEROPERABILITY_PACK_ENABLED: "true"
+      # Cap glibc malloc arenas: without this, ingest-heavy RSS balloons (per-thread
+      # arena retention) and OOMs the container even though logical memory is bounded.
+      MALLOC_ARENA_MAX: "2"
+      # Skip the write-ahead log during bulk ingest (faster writes); ingest jobs
+      # flush() at completion, so data stays durable at job granularity.
+      MERCURY_ROCKS_DISABLE_WAL: "true"
+    deploy:
+      resources:
+        limits:
+          cpus: "4.0"
+          memory: 8g
+
+volumes:
+  hapi-data:
+    name: cqf-bench-hapi-data

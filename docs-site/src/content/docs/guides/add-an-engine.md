@@ -17,11 +17,10 @@ will be added over time.
 | Situation | What to do |
 | --- | --- |
 | Server already accepts scenario paths/methods as written, or only needs different `base_url` / headers | Add a config entry with `adapter: generic-cqf`. |
-| Server needs GET→POST promotion, instance-level operation paths, canonical cleanup, or bundle reshaping | Use an existing adapter if one matches (see [Engine Adapters](/cqf-bench/concepts/engine-adapters/)), or implement a new adapter in `scripts/run_benchmark.py`. |
+| Server needs GET→POST promotion, instance-level operation paths, canonical cleanup, or bundle reshaping | Use an existing adapter if one matches (see [Engine Adapters](/cqf-bench/concepts/engine-adapters/)), or implement a new adapter in the `cqf_bench/` library. |
 
-Most **remote** or **vendor** endpoints start with `generic-cqf` and an honest
-`capabilities` list. Tune until skipped scenarios match what the server truly
-supports, then add an adapter only for behavior the harness cannot express in YAML.
+Most **remote** or **vendor** endpoints start with `generic-cqf`, then add an
+adapter only for behavior the harness cannot express in YAML.
 
 ## 2. Create your local engines config
 
@@ -35,7 +34,8 @@ headers (see [Configuration Reference](/cqf-bench/reference/configuration/#secre
 ## 3. Add an engine block
 
 Append (or uncomment) an entry with a **unique** `name` — this is what
-`--filter-engine` and report column headers use.
+`--engine`, the `results/<engine-name>.json` filename, and report column headers
+use.
 
 ```yaml
 engines:
@@ -47,19 +47,6 @@ engines:
     data_base_path: /fhir
     headers:
       Authorization: Bearer ${ENGINE_BEARER_TOKEN}
-    capabilities:
-      - resident_data_load
-      - resident_execute
-      - inline_bundle_execute
-      - system_cql
-    docker:
-      enabled: false
-      image: ''
-      container_name: ''
-      host_port: 0
-      container_port: 0
-      env: {}
-      health_path: /fhir/metadata
 ```
 
 ### Path fields
@@ -75,52 +62,25 @@ If your server mounts everything under `/fhir`, set all three to `/fhir` (as
 HAPI CQF Ruler does). If CQF lives under `/cqf` and FHIR under `/fhir`, split
 them accordingly (see the Mercury entry in `engines.example.yaml`).
 
-### Capabilities (be accurate)
-
-Capabilities **gate** scenarios. If you declare a capability the server does not
-really support, you will get `FAIL` rows; if you omit one it supports, scenarios
-will show `not executed` instead of measuring that feature.
-
-| Capability | Declare when… |
-| --- | --- |
-| `resident_data_load` | Setup can preload Patient/Condition (etc.) into the server. |
-| `resident_execute` | `$evaluate` / measure ops can run against resident data. |
-| `inline_bundle_execute` | Operations accept inline `Bundle` / payload data (`CAP###-I`). |
-| `system_cql` | System-level `$cql` is supported. |
-| `library_write_once_execute_many` | Library can be stored once and evaluated repeatedly. |
-
-When in doubt, start with a minimal set, run a small scale, and expand as
-conformance rows go green.
-
 ### Local Docker vs remote endpoint
 
-**Docker-managed** (like HAPI CQF Ruler in the template):
+CQF Bench only issues HTTP requests — you are responsible for the engine's
+lifecycle and resource limits, whether it runs locally or remotely.
 
-```yaml
-docker:
-  enabled: true
-  image: your-org/your-cqf-image:tag
-  container_name: my-cqf-bench
-  host_port: 8083
-  container_port: 8080
-  cpus: 4.0
-  mem_limit: 8g
-  cpuset: "0-3"
-  env: {}
-  health_path: /fhir/metadata
-```
-
-Use `manage_engines.py` to pull/start and probe health:
+**Local Docker** — start your own container, then point the engine block's
+`base_url` at it. The documented engines (HAPI CQF Ruler, Mercury) start via the
+tracked `compose.yaml` (`docker compose up -d hapi-cqf-ruler`,
+`docker compose --profile mercury up -d`). For a custom image you run directly:
 
 ```bash
-python scripts/manage_engines.py bootstrap \
-  --engines bench/config/local.engines.yaml \
-  --engine my-cqf-server
+docker run -d --name my-cqf-bench -p 8083:8080 your-org/your-cqf-image:tag
 ```
 
-**Remote / BYO hosting** — set `docker.enabled: false` and ensure the URL is
-reachable from where you run CQF Bench. You are responsible for lifecycle and
-resource limits; CQF Bench only issues HTTP requests.
+Set `base_url: http://localhost:8083` in the engine entry. Stop it later with
+`docker rm -f my-cqf-bench`.
+
+**Remote / BYO hosting** — set `base_url` to a URL reachable from where you run
+CQF Bench. CQF Bench only issues HTTP requests against that endpoint.
 
 To disable an entry without deleting it:
 
@@ -131,57 +91,72 @@ disabled_reason: Waiting for QA environment URL
 
 ## 4. Verify connectivity
 
+GET the server's metadata endpoint at the `base_url` you configured to confirm it
+is reachable before running the suite:
+
 ```bash
-python scripts/manage_engines.py health \
-  --engines bench/config/local.engines.yaml \
-  --engine my-cqf-server
+curl https://cqf.example.org/fhir/metadata
 ```
 
-For Docker-disabled engines, `health` still GETs
-`base_url` + `docker.health_path` — set `health_path` to a stable metadata or
-health route.
+Expect an HTTP `200` from a stable metadata or health route.
 
 ## 5. Run a smoke benchmark
 
 ```bash
 source .venv/bin/activate   # after bootstrap_python_env.sh
 
-python scripts/run_benchmark.py \
+python scripts/load.py \
+  --pool bench/pools/tiny --scale 200 \
   --engines bench/config/local.engines.yaml \
-  --suite bench/scenarios/tpcqf/suite.yaml \
-  --scale 100 \
-  --filter-engine my-cqf-server
+  --engine my-cqf-server
+
+python scripts/execute_synthea.py \
+  --pool bench/pools/tiny --scale 200 \
+  --engines bench/config/local.engines.yaml \
+  --engine my-cqf-server
+
+python scripts/report.py results/my-cqf-server.json
 ```
 
-Inspect `results/<run_id>.md`:
+Inspect `results/report.md`:
 
-- Many `not executed` rows → revisit **capabilities**.
-- Conformance `FAIL` on specific operations → server gap or wrong paths/adapter.
-- Capability `FAIL` with HTTP 200 → correctness issue (validators), not config.
+- `UNSUPPORTED` query rows → the server does not offer per-patient
+  `Library/$evaluate`.
+- Query `FAIL` with HTTP 200 → a correctness disagreement with the tally, not a
+  config problem.
+- If nothing loads, check the `load.py` HTTP status/body — usually a base-path or
+  adapter mismatch.
 
 ## 6. Add to a multi-engine comparison
 
-Once the smoke run looks right, include your engine alongside others. See
+Once the smoke run looks right, include your engine alongside others. Load the same
+`(pool, scale, seed)` into each, execute each engine sequentially, then merge the
+results files with `report.py`. See
 [Compare Engines](/cqf-bench/guides/compare-engines/).
 
 ```bash
-python scripts/execute_tests.py \
+python scripts/execute_synthea.py \
+  --pool bench/pools/tiny --scale 200 \
   --engines bench/config/local.engines.yaml \
-  --suite bench/scenarios/tpcqf/suite.yaml \
-  --scale 1000 \
-  --generated-data-root data/generated/cmp_s1000_sel20 \
-  --filter-engine hapi-cqf-ruler-local \
-  --filter-engine my-cqf-server \
-  --out results/cmp_s1000_sel20
+  --engine hapi-cqf-ruler-local
+
+python scripts/execute_synthea.py \
+  --pool bench/pools/tiny --scale 200 \
+  --engines bench/config/local.engines.yaml \
+  --engine my-cqf-server
+
+python scripts/report.py \
+  results/hapi-cqf-ruler-local.json \
+  results/my-cqf-server.json
 ```
 
 ## 7. Implement a new adapter (optional)
 
 When `generic-cqf` is not enough:
 
-1. Subclass `EngineAdapter` in `scripts/run_benchmark.py` (see
-   `HapiCqfRulerAdapter` / `MercuryCqfAdapter` for patterns).
-2. Register it in the `ADAPTERS` dict.
+1. Add an adapter class in the `cqf_bench/` library (see the HAPI CQF Ruler and
+   Mercury adapters for patterns).
+2. Register it so the runner can select it by name.
 3. Set `adapter: your-adapter-name` in the engine entry.
 4. Document behavior on a new page under `docs-site/src/content/docs/engines/`
    and add it to the sidebar in `astro.config.mjs`.

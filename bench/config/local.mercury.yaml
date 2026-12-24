@@ -1,0 +1,15 @@
+# Mercury-only engine config. Engines are plain base_urls — no container
+# management here. Start Mercury with the tracked compose.yaml (it bakes in the
+# REQUIRED env: interoperability pack, bounded RSS, fast durable ingest — without
+# them ingest returns 403 / the container OOMs):
+#   docker compose --profile mercury up -d mercury-cqf-bench
+# Health: http://localhost:8080/cqf/metadata
+engines:
+- name: mercury-local
+  adapter: mercury-cqf
+  base_url: http://localhost:8080
+  cqf_base_path: /cqf
+  data_base_path: /api
+  fhir_base_path: /fhir
+  headers: {}
+  disabled: false

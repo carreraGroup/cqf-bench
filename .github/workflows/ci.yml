@@ -18,13 +18,11 @@ jobs:
         with:
           python-version: '3.11'
       - name: Install package and test dependencies
-        run: python -m pip install -e .
+        run: python -m pip install -e ".[test]"
       - name: Compile Python
-        run: python -m compileall scripts
-      - name: Validate folder-based scenarios
-        run: scripts/validate_scenarios.py --suite bench/scenarios/tpcqf/suite.yaml
+        run: python -m compileall cqf_bench scripts
       - name: Unit tests
-        run: python -m unittest discover -s tests -v
+        run: python -m pytest -q
 
   docs:
     name: docs

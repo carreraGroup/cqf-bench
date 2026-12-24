@@ -1,0 +1,12 @@
+schema: cqf-bench-profile-v1
+id: synthea-tiny-smoke-v1
+status: development-smoke
+dataset: tiny-v4
+patients: 318
+pool_sha256: 1bdf09527ed41d5cf94dab8cb16f651eff00ad5d3403fd6e3a821f1137504d38
+queries: [Q01, Q02, Q03, Q04, Q05, Q06, Q07, Q08, Q09]
+workloads: [patient, population]
+notes: >-
+  The in-repository tiny-v4 pool is a development and CI profile with formal
+  Synthea provenance. It is not the normative SF1 profile and is not suitable
+  for headline scalability claims.

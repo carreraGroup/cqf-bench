@@ -1,0 +1,32 @@
+id: Q15
+suite: Q
+name: Choice date extraction and between
+kind: measure-compatibility
+features:
+- choice-types
+- date
+- between
+- temporal
+setup:
+  bundle: bundle.json
+  isolation: fresh-engine-state
+  reason: Upstream fixtures reuse ids such as Patient/0 and Measure/0.
+request:
+  method: POST
+  path: /Measure/0/$evaluate-measure
+  query:
+    periodStart: '2000-01-01'
+    periodEnd: '2100-01-01'
+    reportType: population
+expected:
+  report_resource_type: MeasureReport
+  first_population_count: 1
+provenance:
+  repository: https://github.com/samply/blaze
+  revision: bcaeb00454ec5511e1cafe4b890208e335d014c3
+  cql: modules/operation-measure-evaluate-measure/test/blaze/fhir/operation/evaluate_measure/q46-between-date.cql
+  data: modules/operation-measure-evaluate-measure/test/blaze/fhir/operation/evaluate_measure/q46-between-date.json
+  assertions: modules/operation-measure-evaluate-measure/test/blaze/fhir/operation/evaluate_measure/measure_test.clj
+  license: Apache-2.0
+  modifications: source files are unchanged; bundle.json adds the Library resource synthesized by the
+    upstream test harness

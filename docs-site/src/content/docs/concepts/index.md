@@ -1,10 +1,11 @@
 ---
 title: Core Concepts
-description: The model behind CQF Bench — engines, adapters, suites, scenarios, selectivity, scoring, and results.
+description: The model behind CQF Bench — engines, adapters, the Synthea corpus, the query set, scoring, and results.
 slug: concepts
 ---
 
 This page describes the model CQF Bench is built on. The detail pages —
+[Synthea Corpus & Composability](/cqf-bench/concepts/synthea-corpus/),
 [Benchmark Suites](/cqf-bench/concepts/benchmark-suites/),
 [Test Cases](/cqf-bench/concepts/test-cases/),
 [Golden Validation](/cqf-bench/concepts/golden-validation/),
@@ -13,15 +14,21 @@ This page describes the model CQF Bench is built on. The detail pages —
 
 ## The big picture
 
-A benchmark run takes a **suite** of **scenarios**, generates deterministic data,
-runs each scenario against one or more **engines** through **adapters**, scores
-the outcome, and writes **results**.
+A run tiles a shipped **Synthea reference pool** to the scale you ask for, loads it
+into one or more **engines** through **adapters**, evaluates each **query** of the
+Synthea-native set per patient, checks every answer against an independent **tally**,
+and renders **results**.
 
 ```
-suite.yaml ──▶ scenarios ──▶ [ generate → load → execute ] ──▶ results (.json + .md)
-                  │                         ▲
-                  └── adapters per engine ──┘
+pool ──▶ tile to --scale ──▶ [ load → execute → report ] ──▶ results (.json) + report (.html + .md)
+  │                              │            ▲
+  └── answer key (tally) ────────┘            │
+                          adapters per engine ┘
 ```
+
+Data generation is not a user step: `load.py --pool … --scale N` streams the tiled
+pool straight into the engine. See
+[Synthea Corpus & Composability](/cqf-bench/concepts/synthea-corpus/).
 
 ## Engine
 
@@ -30,31 +37,16 @@ Clinical Reasoning REST operations. Engines are declared in an engines config
 file (for local runs, `bench/config/local.engines.yaml`). Each engine entry
 carries:
 
-- a `name` and an `adapter` (which adapter class to use),
+- a `name` and an `adapter` (one of `hapi-cqf-ruler`, `mercury-cqf`, or
+  `generic-cqf`),
 - a `base_url` plus base paths (`cqf_base_path`, `fhir_base_path`,
   `data_base_path`),
 - optional `headers` (with `${VAR}` expansion for secrets),
-- a list of `capabilities` it supports,
-- optional `docker` settings for local container management,
 - optional `disabled` / `disabled_reason` flags.
 
-Candidate engines include Mercury, HAPI CQF Ruler, Firely-based runtimes, Smile
-CDR, LinuxForHealth FHIR, and Blaze FHIR.
-
-## Capability
-
-A **capability** is a tag describing what an engine can do, for example:
-
-- `resident_data_load` — accepts data preloaded into the server,
-- `resident_execute` — evaluates against resident (preloaded) data,
-- `inline_bundle_execute` — accepts data inline in the request payload,
-- `system_cql` — supports system-level `$cql`,
-- `library_write_once_execute_many` — supports persisting a library and
-  re-evaluating it.
-
-A scenario declares the capabilities it requires. If an engine lacks them, the
-scenario is **skipped** for that engine rather than failed. See
-[Engine Adapters](/cqf-bench/concepts/engine-adapters/).
+Documented first-class targets are **HAPI CQF Ruler** (public image) and
+**Mercury** (local benchmark image). Any other FHIR Clinical Reasoning endpoint
+can be added with a config block — see [Add an engine](/cqf-bench/guides/add-an-engine/).
 
 ## Adapter
 
@@ -66,67 +58,85 @@ engines. Adapters are selected per engine via the `adapter` field. See
 
 ## Suite
 
-A **suite** is an ordered collection of scenarios with shared defaults
-(`timeout_seconds`, `concurrency`, `selectivity`, …) and a default HTTP outcome
-policy. The reference suite is `TPCQF`, defined in
-`bench/scenarios/tpcqf/suite.yaml`, which lists its scenarios by ID under
-`scenario_ids`. See [Benchmark Suites](/cqf-bench/concepts/benchmark-suites/).
+A **suite** is the reference set of conformance probes with shared defaults
+(`timeout_seconds`, `concurrency`, …) and a default HTTP outcome policy. The
+reference suite is `TPCQF`, defined in `bench/scenarios/tpcqf/suite.yaml`, which
+lists its `CONF###` scenarios by ID. The `Q` suite
+(`bench/scenarios/blaze-derived/suite.yaml`) lists the fixture-backed `Q10`–`Q19`.
+The pool-backed queries (`Q01`–`Q09`) are defined in code, not in a suite file. See
+[Benchmark Suites](/cqf-bench/concepts/benchmark-suites/).
 
-## Scenario (test case)
+## Check (query / probe)
 
-A **scenario** is one check. It lives in its own folder and describes the
-operation under test, its CQL, the expected HTTP outcome, correctness validators,
-and — for data-backed tests — how to generate its data. Scenarios come in two
-classes:
+CQF Bench runs two families of check: the `Q##` query set and the `CONF###`
+conformance probes.
 
-- **Conformance (`CONF###`)** — endpoint/verb reachability and CQF-conformant
-  status codes. Untimed.
-- **Capability + Performance (`CAP###-P` / `CAP###-I`)** — data-backed CQL
-  with **golden validation** (expected counts, booleans, lists). Timed only on
-  correct responses.
+The `Q##` query set is a single namespace with two execution styles:
+
+- **Pool-backed queries (`Q01`–`Q09`)** — one CQL construct per query, evaluated per
+  patient over the Synthea corpus and checked against the tally with
+  [golden validation](/cqf-bench/concepts/golden-validation/). Defined in code in
+  `cqf_bench/querycatalog.py` + `cqf_bench/answerkey.py`, run by
+  `execute_synthea.py`. Timed only on correct responses.
+- **Fixture-backed queries (`Q10`–`Q19`)** — ten self-contained FHIR transaction
+  bundles with their own CQL under `bench/scenarios/blaze-derived/`, each carrying
+  upstream provenance and a published expected population count. Originally derived
+  from the [Blaze](https://github.com/samply/blaze) project's `$evaluate-measure`
+  test suite — with thanks to the Blaze maintainers for making them available — so
+  agreement is external evidence, not self-consistency. Run by
+  `execute_fixtures.py` against a fresh, empty engine per fixture (the fixtures
+  reuse ids such as `Patient/0`). Correctness-only.
+
+**Conformance (`CONF###`)** checks endpoint/verb reachability and CQF-conformant
+status codes. Folder-based under `bench/scenarios/tpcqf/`, one request per probe,
+untimed. Tests the REST framework, not CQL capability. Run by `execute_conf.py`.
 
 See [Test Cases](/cqf-bench/concepts/test-cases/).
 
 ## Selectivity
 
-**Selectivity** is the fraction of generated data expected to match a scenario's
-logic — e.g. a selectivity of `0.2` means roughly 20% of generated conditions
-match the scenario's valueset or predicate. It is applied deterministically by
-the data generator so that result counts are predictable and correctness can be
-asserted. The default is `0.2`, overridable per suite or per scenario.
+**Selectivity** is the fraction of patients that match a query's logic. With the
+Synthea corpus it is **measured, not designed**: `profile.py` fingerprints the pool
+and reports per-code patient-level prevalence (a continuous 3%→100% spectrum), and
+each query is written against real codes at a known point on that spectrum (e.g.
+Q01 pain ~100%, Q04 body-weight `>100 kg` ~8%). Because tiling is
+predicate-preserving, those fractions are invariant at any scale, so result counts
+stay exact and correctness can be asserted.
 
 ## Scoring
 
 Scoring is deliberately strict and separates HTTP outcome from correctness:
 
+- **Query set (`Q##`)** rows `PASS` only when the HTTP outcome is success **and**
+  the engine agrees with the **tally** on every exercised patient. Anything else is
+  `FAIL` (including HTTP `200` with a wrong value). An engine without per-patient
+  `Library/$evaluate` surfaces as `UNSUPPORTED` — a capability finding, not a
+  failure. See [Golden Validation](/cqf-bench/concepts/golden-validation/).
 - **Conformance** scenarios are scored by HTTP class against the scenario's
   `expected_http` policy: `PASS` (2xx), `UNSUPPORTED` (e.g. 422), `WARNING`
   (other 4xx needing attention), `FAIL` (5xx / timeout).
-- **Capability** scenarios `PASS` only when the HTTP outcome is success **and**
-  every golden validator in `expected.yaml` passes. Anything else is `FAIL`
-  (including HTTP `200` with a wrong answer). See
-  [Golden Validation](/cqf-bench/concepts/golden-validation/).
 - **Timing is recorded only for PASS responses.** Failed, unsupported, and
   timed-out requests are excluded from latency percentiles, so an engine is never
   credited with fast timing for a wrong or unsupported answer.
 
-The `--score-mode` flag switches between `compat` (use each scenario's
-`expected_http`) and `strict-2xx` (require 2xx for both setup and main calls).
-
 ## Results
 
-Every run writes a JSON report and a Markdown summary, keyed by a `run_id`, a
-hash of the suite files, and the git commit. The Markdown summary presents a
-**Conformance Matrix** and a **Capability + Performance Matrix** with one column
-group per engine. See [Results](/cqf-bench/concepts/results/) and the
+`execute_synthea.py` writes one JSON report per engine (`results/<engine-name>.json`),
+each carrying the `pool_sha256` and scale for provenance. `report.py` renders those
+into `results/report.html` + `results/report.md` — a branded scorecard, a median-p50
+latency chart, and a scenario matrix (query rows show ✓/✗ + p50; capability-probe
+rows show the bucket). See [Results](/cqf-bench/concepts/results/) and the
 [Output Format reference](/cqf-bench/reference/output-format/).
 
-## The three phases
+## The three scripts
 
-| Phase | Script | What it does |
-| --- | --- | --- |
-| **Generate** | `generate_scenario_data.py` | Produces deterministic payloads from FSH templates + mutator. |
-| **Load** | `load_test_data.py` (or `run_benchmark.py --run-phase load`) | Preloads libraries, measures, valuesets, and setup data. |
-| **Execute** | `execute_tests.py` (or `run_benchmark.py --run-phase execute`) | Runs scenarios, scores outcomes, records timing. |
+| Script | What it does |
+| --- | --- |
+| **`load.py`** | Tiles a Synthea reference pool to `--scale N` and streams it into engine(s) over HTTP (`--pool bench/pools/tiny --scale N`). Loads all enabled engines concurrently by default. |
+| **`execute_synthea.py`** | Evaluates the query set (`Q01`–`Q09`) per patient against an engine **sequentially**, checking each answer against the tally. Writes `results/<engine-name>.json`. |
+| **`report.py`** | Renders the per-engine results JSON into branded HTML + Markdown. |
 
-`run_benchmark.py --run-phase full` does load + execute in one invocation.
+Run them in order: **load → execute → report**. Building a pool from Synthea
+(`build_pool.py`) is a maintainer-only step. For a comparison across machines, run
+separate `--engine` invocations and merge the results files with `report.py`. Data
+model: [Synthea Corpus & Composability](/cqf-bench/concepts/synthea-corpus/).

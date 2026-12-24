@@ -5,32 +5,39 @@ harness**. They are **synthetic, illustrative samples** — not the result of a 
 benchmark run, and not official results for any engine. Numbers were hand-authored
 to demonstrate the report format and status semantics.
 
-Every real run produces a pair of files in `results/`:
+Every real run produces, in `results/`:
 
-- `results/<run_id>.json` — full machine-readable report with reproducibility metadata
-- `results/<run_id>.md` — human-readable summary with conformance and capability matrices
+- `results/<engine-name>.json` — one machine-readable results file per engine,
+  written by `execute.py`.
+- `results/report.html` and `results/report.md` — the branded report pair,
+  rendered from those per-engine JSONs by `report.py`.
 
 ## Files here
 
-- [`sample-summary.md`](sample-summary.md) — illustrative Markdown summary (matrix format)
-- [`sample-results.json`](sample-results.json) — illustrative JSON report shape
-- [`sample-report.html`](sample-report.html) — branded, self-contained HTML report
-  (open in a browser). Generated from a real comparison run with
-  `scripts/render_html_report.py`; every run also emits a `<run_id>.report.html`.
+- [`mercury-local.json`](mercury-local.json), [`hapi-cqf-ruler-local.json`](hapi-cqf-ruler-local.json)
+  — illustrative per-engine results files (the shape `execute.py` writes).
+- [`sample-summary.md`](sample-summary.md) — the Markdown report `report.py`
+  renders from them (scorecard + scenario matrix).
+- [`sample-report.html`](sample-report.html) — the branded, self-contained HTML
+  report (open in a browser). Reproduce with:
+  `python scripts/report.py examples/reports/*.json --out examples/reports/sample-report`
 
 ## How to read a report
 
-Each scenario cell carries a status:
+The scenario matrix has two kinds of rows. **CAP** rows show correctness with
+latency; **CONF** rows show the conformance bucket:
 
-| Status | Meaning |
+| Cell | Meaning |
 |---|---|
-| `PASS` | Scenario executed and returned the expected result. |
-| `FAIL` | Scenario executed but was incorrect, errored, timed out, or returned a warning status. |
-| `UNSUPPORTED` | The engine does not support the capability this scenario requires. |
-| `NOT_RUN` | Scenario was not executed for this engine (e.g., filtered or skipped). **Not** a correctness failure. |
+| ✅ + p50 | CAP scenario returned the exact expected result; p50 latency shown. |
+| ❌ | CAP scenario was incorrect, errored, timed out, or returned non-2xx. |
+| 🟢 ok | CONF probe classified `success`. |
+| ⚪ n/s | CONF probe classified `unsupported` (a clean "not implemented" — still passes). |
+| 🟡 warn | CONF probe classified `warning` (server/config attention). |
+| 🔴 fail | CONF probe classified `fail` (5xx / unexpected). |
 
-Key rule: **timing is shown only for `PASS` results.** Performance is never compared
-across incorrect, unsupported, or not-run responses. A fast `FAIL` is still a `FAIL`.
+Key rule: **for CAP, latency is meaningful only where the result is correct.**
+Read correctness first, speed second — a fast ❌ is still a failure.
 
 See also:
 

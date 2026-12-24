@@ -1,0 +1,16 @@
+id: Q01
+suite: Q
+kind: core-performance
+name: Pain observation exists
+version: 1
+catalog:
+  source: generated
+  query_id: Q01
+execution:
+  modes: [patient, population]
+  operation_patient: Library/$evaluate
+  operation_population: Measure/$evaluate-measure
+required_capabilities: [fhir-r4, cql-evaluation]
+expected:
+  source: answer-key.json
+  comparison: exact-per-patient-and-population

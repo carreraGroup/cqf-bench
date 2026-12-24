@@ -10,49 +10,48 @@ override.
 
 ## 1. CQF Bench workflow
 
-**What it shows:** the end-to-end path from suite definition to reports, through
-the generate → load → execute phases, with the engine under test on the right.
+**What it shows:** the end-to-end path from the shipped Synthea pool to reports. A
+maintainer builds the pool once (dashed, off to the left); a normal run is just
+load → execute → report, with the engine under test on the right.
 
 ```mermaid
 flowchart LR
-  subgraph Define
-    S[suite.yaml] --> SC[scenarios]
-  end
-
-  subgraph Generate
-    SC --> GEN[generate_scenario_data.py]
-    GEN --> DATA[(deterministic<br/>FHIR payloads)]
+  subgraph Maintainer [Maintainer builds once]
+    SYN[(Synthea<br/>FHIR output)] -.-> BP[build_pool.py]
+    BP -.-> POOL[(reference pool<br/>+ answer key)]
   end
 
   subgraph Load
-    DATA --> LOAD[load_test_data.py]
-    LOAD --> ENG[(Engine<br/>under test)]
+    POOL --> LOAD[load.py<br/>--pool --scale N]
+    LOAD --> EXP[tiling expander<br/>stream]
+    EXP --> ENG[(Engine<br/>under test)]
   end
 
   subgraph Execute
-    SC --> EXEC[execute_tests.py]
-    DATA --> EXEC
+    POOL --> EXEC[execute_synthea.py]
+    QC[querycatalog<br/>Q01–Q09 CQL] --> EXEC
     EXEC <--> ENG
-    EXEC --> SCORE{score:<br/>HTTP + correctness}
+    EXEC --> SCORE{score:<br/>vs tally + differential}
   end
 
-  SCORE --> RJSON[results/run_id.json]
-  SCORE --> RMD[results/run_id.md]
+  SCORE --> RJSON["results/&lt;engine&gt;.json"]
+  RJSON --> REPORT[report.py]
+  REPORT --> RHTML[results/report.html]
+  REPORT --> RMD[results/report.md]
 ```
 
 ## 2. Engine adapter architecture
 
 **What it shows:** a single engine-neutral scenario is translated by a per-engine
-adapter into the concrete request each server expects. Capabilities gate
-eligibility; adapters translate the request.
+adapter into the concrete request each server expects. Every check is attempted
+against every engine — there is no capability gate; an operation the engine doesn't
+implement simply lands in the `unsupported` bucket.
 
 ```mermaid
 flowchart TB
   SCEN[Engine-neutral scenario<br/>method • path • query • payload]
 
-  SCEN --> CAP{Engine has required<br/>capabilities?}
-  CAP -- no --> SKIP[Skip scenario for engine]
-  CAP -- yes --> ADP[Adapter]
+  SCEN --> ADP[Adapter]
 
   subgraph hooks [Adapter hooks]
     direction LR
@@ -63,30 +62,34 @@ flowchart TB
   ADP --> AM
   PFQ --> REQ[Concrete HTTP request]
 
-  REQ --> G[generic-cqf<br/>Blaze / Firely]
+  REQ --> G[generic-cqf]
   REQ --> H[hapi-cqf-ruler<br/>GET→POST, instance ops]
   REQ --> M[mercury-cqf<br/>canonical normalize]
-  REQ --> SM[smile-cdr]
 ```
 
-## 3. Benchmark suite structure
+## 3. Check structure
 
-**What it shows:** how a suite decomposes into the two scenario classes and the
-files each scenario folder contains.
+**What it shows:** the two check families and where each is authored — the `Q##`
+query set (pool-backed in code, fixture-backed as folders) and the CONF probes as
+folders.
 
 ```mermaid
 flowchart TD
-  SUITE[suite.yaml<br/>suite_id • defaults • expected_http • scenario_ids]
+  CONFSRC[suite.yaml<br/>suite_id • defaults • CONF scenario_ids] --> CONF[Conformance<br/>CONF###]
+  CONF --> CFILES[scenario folder<br/>scenario.yaml<br/>method • path • expected_http]
+  CFILES --> HS[classify HTTP status<br/>REST framework, untimed]
 
-  SUITE --> CONF[Type 1 — Conformance<br/>CONF###]
-  SUITE --> CAP[Type 2 — Capability + Performance<br/>CAP###-P / CAP###-I]
+  subgraph QSET [Q## query set — one namespace, two execution styles]
+    AK[cqf_bench/answerkey.py<br/>tally oracle] --> QP[Pool-backed<br/>Q01–Q09]
+    QC[cqf_bench/querycatalog.py<br/>BenchSynthea CQL] --> QP
+    QP --> PP[per-patient Library/$evaluate<br/>vs tally + differential]
 
-  CONF --> CFILES[scenario.yaml<br/>scenario.cql<br/>expected.yaml]
+    FSRC[imported fixtures<br/>via import_blaze_fixtures.py] --> QF[Fixture-backed<br/>Q10–Q19]
+    QF --> BFILES[scenario folder<br/>bundle • library.cql<br/>provenance • expected count]
+    BFILES --> POP[$evaluate-measure on a fresh engine<br/>vs published count]
+  end
 
-  CAP --> PFILES[scenario.yaml<br/>scenario.cql<br/>data.yaml<br/>expected.yaml<br/>match.fsh<br/>variations.fsh<br/>mutator.yaml]
-
-  CAP --> P[-P Preload<br/>resident data + restart]
-  CAP --> I[-I Inline<br/>data in request bundle]
+  POOL[(Synthea pool<br/>+ answer-key.json)] --> AK
 ```
 
 ## 4. Result comparison flow
@@ -103,7 +106,7 @@ flowchart LR
   CLASS -->|other 4xx| WARN[warning]
   CLASS -->|5xx / timeout| FAIL[fail]
 
-  OK --> VAL{Correctness<br/>validators pass?}
+  OK --> VAL{Agrees with tally<br/>for the patient?}
   VAL -- yes --> PASS[PASS<br/>+ record timing]
   VAL -- no --> XFAIL[FAIL<br/>no timing]
 

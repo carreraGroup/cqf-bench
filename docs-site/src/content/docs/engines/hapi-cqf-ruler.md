@@ -8,9 +8,9 @@ description: Run CQF Bench against the open-source HAPI CQF Ruler Docker image �
 **`hapi-cqf-ruler`** adapter so the TPCQF suite runs without hand-editing
 scenario paths for HAPI's GET/POST and instance-level operation conventions.
 
-This is the engine used in [Getting Started](/cqf-bench/getting-started/) and
-the recommended target for **release benchmarks** until additional product guides
-(e.g. Mercury) are published.
+This is the engine used in [Getting Started](/cqf-bench/getting-started/) and the
+recommended target for a first **release benchmark**, since its image is public.
+See [Mercury](/cqf-bench/engines/mercury/) for the other documented engine.
 
 ## Template entry
 
@@ -24,7 +24,6 @@ In `bench/config/engines.example.yaml` the engine is named
 | `cqf_base_path` / `fhir_base_path` / `data_base_path` | `/fhir` |
 | Docker image | `alphora/cqf-ruler:latest` |
 | Host port | `8081` → container `8080` |
-| Suggested local fairness caps | `cpus: 4.0`, `mem_limit: 8g`, `cpuset: "0-3"` |
 | Health check | `GET http://localhost:8081/fhir/metadata` |
 
 Copy the template to your local config:
@@ -35,47 +34,46 @@ cp bench/config/engines.example.yaml bench/config/local.engines.yaml
 
 ## Start the server
 
-Requires Docker. From the repository root:
+Requires Docker. The pipeline scripts do no Docker management — start the
+engine yourself, then point the engine config at it. The recommended way is the
+tracked `compose.yaml`, which bakes in the CQL-enabled env and fairness caps.
+From the repo root:
 
 ```bash
-python scripts/manage_engines.py bootstrap \
-  --engines bench/config/local.engines.yaml \
-  --engine hapi-cqf-ruler-local
+docker compose up -d hapi-cqf-ruler
 ```
 
-`bootstrap` pulls the image (unless configured otherwise), starts the container,
-and probes `health_path`.
-
-Verify:
+Verify (JVM startup takes ~1-2 min):
 
 ```bash
-python scripts/manage_engines.py health \
-  --engines bench/config/local.engines.yaml \
-  --engine hapi-cqf-ruler-local
+curl http://localhost:8081/fhir/metadata
 ```
 
 Expect HTTP `200` from `http://localhost:8081/fhir/metadata`.
 
-Other useful actions:
+To stop and remove the engines:
 
 ```bash
-python scripts/manage_engines.py status --engines bench/config/local.engines.yaml --engine hapi-cqf-ruler-local
-python scripts/manage_engines.py down   --engines bench/config/local.engines.yaml --engine hapi-cqf-ruler-local
+docker compose down
 ```
 
-## Declared capabilities
+Alternatively, with `docker run`:
 
-The template enables:
+```bash
+docker run -d --name hapi-cqf-ruler -p 8081:8080 \
+  --user root -v cqf-bench-hapi-data:/data \
+  -e spring.datasource.url=jdbc:h2:file:/data/h2/cqf-ruler \
+  -e hapi.fhir.cql_enabled=true alphora/cqf-ruler:latest
+```
 
-- `resident_data_load`
-- `resident_execute`
-- `system_cql`
-- `inline_bundle_execute`
+## Capability scenarios
 
-That covers preload (`CAP###-P`) and inline (`CAP###-I`) capability scenarios plus
-conformance operations the suite expects on a full CQF Ruler surface. If you run
-an older or trimmed image, remove capabilities you know are unsupported so
-skipped rows reflect reality.
+CQF Bench evaluates the pool-backed queries (`Q01`–`Q09`) per patient via
+`Library/$evaluate` against resident data, plus the fixture-backed correctness
+anchors (`Q10`–`Q19`, which need a fresh, empty engine) and the `CONF###`
+conformance operations. Queries the engine
+can't evaluate per patient surface as `UNSUPPORTED`; conformance operations an image
+doesn't implement are `UNSUPPORTED` / `WARNING` rather than failed.
 
 ## What the `hapi-cqf-ruler` adapter does
 
@@ -100,88 +98,101 @@ You should not fork scenarios for HAPI; keep changes in the adapter. Details:
 With Python env active (`scripts/bootstrap_python_env.sh`):
 
 ```bash
-python scripts/run_benchmark.py \
+python scripts/load.py \
+  --pool bench/pools/tiny --scale 500 \
   --engines bench/config/local.engines.yaml \
-  --suite bench/scenarios/tpcqf/suite.yaml \
-  --scale 100 \
-  --filter-engine hapi-cqf-ruler-local
+  --engine hapi-cqf-ruler-local
+
+python scripts/execute_synthea.py \
+  --pool bench/pools/tiny --scale 500 \
+  --engines bench/config/local.engines.yaml \
+  --engine hapi-cqf-ruler-local
+
+python scripts/report.py results/hapi-cqf-ruler-local.json
 ```
 
-For generate → load → execute as separate steps, follow
+For the load → execute → report flow with explanations, follow
 [Getting Started](/cqf-bench/getting-started/#4-run-the-three-step-flow) or
 [Run Your First Benchmark](/cqf-bench/guides/run-your-first-benchmark/).
 
-Reports: `results/<run_id>.json` and `results/<run_id>.md`.
+Reports: `results/hapi-cqf-ruler-local.json`, plus `results/report.html` and
+`results/report.md` from `report.py`.
 
 ## Compare against other engines
 
-Use the same generated data root and include multiple `--filter-engine` flags.
-See [Compare Engines](/cqf-bench/guides/compare-engines/).
+Load the same `(pool, scale, seed)`, run `execute_synthea.py` once per engine with
+`--engine`, then merge the per-engine results files with `report.py`. See
+[Compare Engines](/cqf-bench/guides/compare-engines/).
 
 ## Container environment
 
-The template sets:
-
-```yaml
-env:
-  hapi.fhir.cql_enabled: 'true'
-```
-
-Adjust `docker.env` in your local file if your image documents additional
-variables. Pin the image tag (instead of `:latest`) when publishing reproducible
-results, and record the digest in your results bundle
+The HAPI image needs CQL enabled, which `compose.yaml` sets via
+`hapi.fhir.cql_enabled=true` (the same as `-e hapi.fhir.cql_enabled=true` on the
+`docker run` alternative). Add further env vars if your image documents
+additional variables. Pin the image tag (instead of `:latest`) when publishing
+reproducible results, and record the digest in your results bundle
 ([Publish Results](/cqf-bench/guides/publish-results/)).
 
+The image's default database is in memory, so it loses its data whenever the container
+stops. `compose.yaml` stores it in the `cqf-bench-hapi-data` volume instead. Loaded data
+now outlives `docker compose down`: use `docker compose down -v`, or
+`python scripts/snapshot.py reset --engine hapi-cqf-ruler-local`, to start empty. Do not
+compare query times between the in-memory and on-disk setups.
+
 For fair local comparisons, keep HAPI and Mercury on the same CPU and memory
-limits in `local.engines.yaml`; `manage_engines.py` now applies `cpus`,
-`mem_limit`, `mem_reservation`, and `cpuset` directly to `docker run`.
+limits. The `compose.yaml` fairness caps (cpu/memory limits) are set per service
+so numbers are comparable; if you use `docker run` instead, pass identical
+`--cpus`, `--memory`, and `--cpuset-cpus` flags to each container.
 
 ## Troubleshooting
 
 | Symptom | Things to check |
 | --- | --- |
-| `health FAILED` / connection refused | Container not running; port `8081` in use by another process. |
-| Many `not executed` | Missing capabilities in YAML vs what the image supports. |
+| Connection refused on `curl .../metadata` | Container not running; port `8081` in use by another process; JVM still starting (~1-2 min). |
+| Query rows `UNSUPPORTED` | Image does not offer per-patient `Library/$evaluate`. |
 | Conformance `UNSUPPORTED` / `WARNING` | Expected for unimplemented ops — compare across engines, not only HAPI. |
-| Capability `FAIL` with HTTP 200 | CQL correctness — see scenario `expected.yaml`, not adapter config. |
+| Query `FAIL` with HTTP 200 | CQL correctness — the engine disagrees with the tally on some patient, not adapter config. |
 | Pull errors | Registry access; try `docker pull alphora/cqf-ruler:latest` manually. |
 
-Port conflict with another template engine? Default ports: Mercury `8080`, HAPI
-`8081`, Blaze `8082` — only run simultaneous containers if each port is free.
+Port conflict with another engine? Default ports in the template: Mercury
+`8080`, HAPI CQF Ruler `8081` — only run simultaneous containers if each port is free.
 
 ## Observed behavior (May 28, 2026)
 
 These notes are intentionally engine-specific and should be read as
 implementation observations, not framework rules.
 
-- In full `TPCQF` runs, HAPI often returns HTTP `200` for `CAP` scenarios but
-  still fails correctness validation (wrong result content/shape). This is
-  scored as `FAIL` by design.
-- `CAP002` and `CAP003` track together (same pass/fail pattern) in recent runs,
-  which is expected when they exercise the same value set semantics over the
-  same data.
+:::note
+These are dated observations from specific local runs, not current guarantees.
+Equivalent behavior surfaces today as query-set (`Q##`) disagreements with the
+tally. Re-run against your own image and pin your own numbers.
+:::
+
+- In full runs, HAPI often returns HTTP `200` but still fails correctness
+  validation (wrong result content/shape). This is scored as `FAIL` by design.
+- Value-set queries that share the same terminology semantics over the same data
+  tend to track together (same pass/fail pattern).
 - During some local runs, the container showed startup/restart instability
   (`connection reset by peer`) around benchmark execution windows. Treat those
   runs as transport-invalid and re-run after health stabilizes.
 
 For reproducible comparisons, record:
 
-1. exact suite/run mode (`full` vs `load`/`execute`),
-2. scale/concurrency/timeout,
+1. the data parameters — `(pool, scale, seed)` — and the `pool_sha256`,
+2. per-request timeout,
 3. image tag and digest,
 4. report JSON artifacts.
 
 ## Remote HAPI / non-Docker
 
-To benchmark a Ruler instance you do not start via `manage_engines.py`:
+To benchmark a Ruler instance running elsewhere:
 
 1. Copy the `hapi-cqf-ruler-local` block to a new `name`.
 2. Set `base_url` to your reachable host.
-3. Set `docker.enabled: false`.
-4. Keep `adapter: hapi-cqf-ruler` so request rewriting still applies.
+3. Keep `adapter: hapi-cqf-ruler` so request rewriting still applies.
 
-See also [Add an engine](/cqf-bench/guides/add-an-engine/) for headers, tokens,
-and capability tuning.
+See also [Add an engine](/cqf-bench/guides/add-an-engine/) for headers and
+tokens.
 
 ## Related
 

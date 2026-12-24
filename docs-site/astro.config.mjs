@@ -54,6 +54,7 @@ export default defineConfig({
           label: 'Concepts',
           items: [
             { label: 'Core Concepts', slug: 'concepts' },
+            { label: 'Synthea Corpus', slug: 'concepts/synthea-corpus' },
             { label: 'Benchmark Suites', slug: 'concepts/benchmark-suites' },
             { label: 'Test Cases', slug: 'concepts/test-cases' },
             { label: 'Golden Validation', slug: 'concepts/golden-validation' },
@@ -84,7 +85,8 @@ export default defineConfig({
             { label: 'CLI', slug: 'reference/cli' },
             { label: 'Configuration', slug: 'reference/configuration' },
             { label: 'Output Format', slug: 'reference/output-format' },
-            { label: 'Scenario Catalog', slug: 'reference/scenario-catalog' },
+            { label: 'Test Catalog', slug: 'reference/scenario-catalog' },
+            { label: 'Specification', slug: 'reference/specification' },
           ],
         },
         {

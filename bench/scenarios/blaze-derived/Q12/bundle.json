@@ -1,0 +1,223 @@
+{
+  "resourceType": "Bundle",
+  "type": "transaction",
+  "entry": [
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "0"
+      },
+      "request": {
+        "method": "PUT",
+        "url": "Patient/0"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "1"
+      },
+      "request": {
+        "method": "PUT",
+        "url": "Patient/1"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "0",
+        "code": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/icd-10",
+              "code": "C41.9"
+            }
+          ]
+        },
+        "bodySite": [
+          {
+            "coding": [
+              {
+                "system": "urn:oid:2.16.840.1.113883.6.43.1",
+                "code": "C44.6"
+              }
+            ]
+          }
+        ],
+        "subject": {
+          "reference": "Patient/0"
+        }
+      },
+      "request": {
+        "method": "PUT",
+        "url": "Condition/0"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "1",
+        "code": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/icd-10",
+              "code": "C41.9"
+            }
+          ]
+        },
+        "bodySite": [
+          {
+            "coding": [
+              {
+                "system": "urn:oid:2.16.840.1.113883.6.43.1",
+                "code": "C44.6"
+              }
+            ]
+          }
+        ],
+        "subject": {
+          "reference": "Patient/0"
+        }
+      },
+      "request": {
+        "method": "PUT",
+        "url": "Condition/1"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Procedure",
+        "id": "0",
+        "category": {
+          "coding": [
+            {
+              "system": "http://dktk.dkfz.de/fhir/onco/core/CodeSystem/SYSTTherapieartCS",
+              "code": "ST"
+            }
+          ]
+        },
+        "reasonReference": [
+          {
+            "reference": "Condition/0"
+          }
+        ],
+        "subject": {
+          "reference": "Patient/0"
+        }
+      },
+      "request": {
+        "method": "PUT",
+        "url": "Procedure/1"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "2",
+        "code": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/icd-10",
+              "code": "C41.9"
+            }
+          ]
+        },
+        "bodySite": [
+          {
+            "coding": [
+              {
+                "system": "urn:oid:2.16.840.1.113883.6.43.1",
+                "code": "C44.6"
+              }
+            ]
+          }
+        ],
+        "subject": {
+          "reference": "Patient/1"
+        }
+      },
+      "request": {
+        "method": "PUT",
+        "url": "Condition/2"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Measure",
+        "id": "0",
+        "url": "0",
+        "status": "active",
+        "subjectCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/resource-types",
+              "code": "Patient"
+            }
+          ]
+        },
+        "library": [
+          "0"
+        ],
+        "scoring": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/measure-scoring",
+              "code": "cohort"
+            }
+          ]
+        },
+        "group": [
+          {
+            "population": [
+              {
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/measure-population",
+                      "code": "initial-population"
+                    }
+                  ]
+                },
+                "criteria": {
+                  "language": "text/cql-identifier",
+                  "expression": "InInitialPopulation"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "request": {
+        "method": "PUT",
+        "url": "Measure/0"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Library",
+        "id": "0",
+        "url": "0",
+        "name": "q28-relationship-procedure-condition",
+        "status": "active",
+        "type": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/library-type",
+              "code": "logic-library"
+            }
+          ]
+        },
+        "content": [
+          {
+            "contentType": "text/cql",
+            "data": "bGlicmFyeSAicTI4LXJlbGF0aW9uc2hpcC1wcm9jZWR1cmUtY29uZGl0aW9uIgp1c2luZyBGSElSIHZlcnNpb24gJzQuMC4wJwppbmNsdWRlIEZISVJIZWxwZXJzIHZlcnNpb24gJzQuMC4wJwoKY29kZXN5c3RlbSBpY2QxMDogJ2h0dHA6Ly9obDcub3JnL2ZoaXIvc2lkL2ljZC0xMCcKY29kZXN5c3RlbSBpZGNvMzogJ3VybjpvaWQ6Mi4xNi44NDAuMS4xMTM4ODMuNi40My4xJwpjb2Rlc3lzdGVtIHRoZXJhcGllX2FydDogJ2h0dHA6Ly9ka3RrLmRrZnouZGUvZmhpci9vbmNvL2NvcmUvQ29kZVN5c3RlbS9TWVNUVGhlcmFwaWVhcnRDUycKCmRlZmluZSBTdHJhaGxlbnRoZXJhcGllbjoKICBbUHJvY2VkdXJlOiBjYXRlZ29yeSB+IENvZGUgJ1NUJyBmcm9tIHRoZXJhcGllX2FydF0KCmRlZmluZSBFd2luZ1NhcmtvbU1pdFN0cmFobGVudGhlcmFwaWU6CiAgZXhpc3RzCiAgICBmcm9tIFtDb25kaXRpb246IENvZGUgJ0M0MS45JyBmcm9tIGljZDEwXSBDCiAgICAgIHdpdGggU3RyYWhsZW50aGVyYXBpZW4gUAogICAgICAgIHN1Y2ggdGhhdCBQLnJlYXNvblJlZmVyZW5jZS5yZWZlcmVuY2UgPSAnQ29uZGl0aW9uLycgKyBDLmlkCiAgICB3aGVyZSBleGlzdHMgZnJvbSBDLmJvZHlTaXRlIEJTIHdoZXJlIEJTIGFzIENvZGVhYmxlQ29uY2VwdCB+IENvZGUgJ0M0NC42JyBmcm9tIGlkY28zCgpkZWZpbmUgSW5Jbml0aWFsUG9wdWxhdGlvbjoKICBFd2luZ1NhcmtvbU1pdFN0cmFobGVudGhlcmFwaWUK"
+          }
+        ]
+      },
+      "request": {
+        "method": "PUT",
+        "url": "Library/0"
+      }
+    }
+  ]
+}

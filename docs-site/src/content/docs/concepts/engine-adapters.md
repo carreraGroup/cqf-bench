@@ -27,13 +27,25 @@ Built-in adapters:
 
 | Adapter | Intended engine |
 | --- | --- |
-| `generic-cqf` | A baseline CQF server with no special handling (also used for Blaze, Firely-style endpoints). |
+| `generic-cqf` | A baseline CQF server with no special handling. |
 | `mercury-cqf` | Mercury — library/measure canonical normalization, data bundle reshaping. |
 | `hapi-cqf-ruler` | HAPI CQF Ruler — GET→POST promotion, instance-level operation rewriting. |
-| `smile-cdr` | Smile CDR. |
-| `google-cql` | google/cql (requires a wrapper service; disabled by default). |
 
 If an adapter name is unknown, the harness falls back to `generic-cqf`.
+
+## Load and execute paths
+
+Adapters cover two phases of a run:
+
+- **Load** uses either a **bulk-ndjson** adapter (Mercury — `POST` to
+  `/api/ingest-stream`, gzipped NDJSON per `resourceType`) or a **bundle-rest**
+  adapter (CQF Ruler — transaction `Bundle`s). The tiling expander streams patient
+  resources into whichever load path the engine's adapter selects.
+- **Execute** evaluates the query set per patient with
+  `GET /Library/{lib}/$evaluate?subject=Patient/{id}` against resident data; the
+  adapter promotes the method and rewrites the path as each engine requires. In
+  population mode it issues `POST /Measure/{id}/$evaluate-measure`, which the adapter
+  likewise rewrites to the engine's instance-level form.
 
 ## The adapter interface
 
@@ -93,15 +105,14 @@ A few concrete examples drawn from the built-in adapters:
 These rewrites are deliberately confined to adapters. Scenarios stay
 engine-neutral; only the adapter knows an engine's quirks.
 
-## Capabilities gate, adapters translate
+## Adapters translate, they don't gate
 
-It's worth distinguishing two mechanisms:
-
-- **Capabilities** decide *whether* a scenario runs against an engine. If the
-  engine doesn't declare a scenario's `required_capabilities`, the scenario is
-  skipped.
-- **Adapters** decide *how* a scenario runs once it's eligible — the concrete
-  path, method, and payload for that engine.
+An adapter decides *how* a scenario runs against an engine — the concrete path,
+method, and payload — never *whether* it runs. Every scenario is attempted against
+every enabled engine; an operation the engine doesn't support simply lands in the
+`unsupported` HTTP bucket and is reported as such, rather than being silently
+skipped. Adapters keep scenarios engine-neutral; only the adapter knows an engine's
+quirks.
 
 ## Adding an adapter
 
@@ -110,7 +121,6 @@ To onboard a new engine with non-standard behavior:
 1. Add an adapter class implementing the hooks above, registered under a unique
    `name`.
 2. Reference that `name` in the engine's `adapter` field.
-3. Set the engine's `capabilities` to match what it actually supports.
 
 Start from `generic-cqf` and override only the hooks you need. See
 [Add an engine](/cqf-bench/guides/add-an-engine/) for registering an endpoint and
